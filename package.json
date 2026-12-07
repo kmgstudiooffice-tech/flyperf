@@ -1,0 +1,1 @@
+{ "name": "flyperf", "private": true, "type": "module", "scripts": { "test": "node tests/run.mjs", "build:airports": "python3 tools/build_airports.py", "icons": "node tools/make_icons.mjs" } }
