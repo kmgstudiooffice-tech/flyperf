@@ -3,6 +3,7 @@ import { h, $, settings, Store, Form, toast, registerSW, installHint, copyText, 
 import { mountShell, currentAircraft, importSimbrief, exportTransfer } from '../shared/js/shell.js';
 import { computeWB, distributePax, distributeCargo, loadsheetText } from '../shared/js/wb.js';
 import { s as S } from '../shared/js/svg.js';
+import { thsLabel } from '../shared/js/aircraft.js';
 
 const store = new Store('flyperf.wb', {
   flight: '', from: '', to: '', dow: null, dowCg: null, paxWt: null,
@@ -111,11 +112,11 @@ function render(ac, r) {
   const tile = (k, w, cg, max, cls = '') => h('div', { class: `tile ${cls}` }, h('div', { class: 'k' }, k),
     h('div', { class: 'v', html: `${Wt(w)}<small>${wu}</small>` }),
     h('div', { class: 's' }, `${cg != null ? 'CG ' + cg.toFixed(1) + '%' : ''}${max ? ' · MAX ' + Wt(max) : ''}`));
-  root.append(h('div', { class: 'tiles four' },
+  root.append(h('div', { class: 'tiles compact' },
     tile('ZFW', r.zfw, r.zfwCg, ac.wt.mzfw, r.zfw > ac.wt.mzfw ? 'bad' : 'hl'),
     tile('TOW', r.tow, r.towCg, ac.wt.mtow, r.tow > ac.wt.mtow ? 'bad' : 'hl'),
     tile('LAW', r.lw, r.lwCg, ac.wt.mlw, r.lw > ac.wt.mlw ? 'bad' : 'hl'),
-    h('div', { class: 'tile' }, h('div', { class: 'k' }, 'STAB TRIM TO'), h('div', { class: 'v', html: r.thsText.replace(' ', '&nbsp;') }), h('div', { class: 's' }, `TOCG ${r.towCg.toFixed(1)}%MAC`)),
+    h('div', { class: 'tile' }, h('div', { class: 'k' }, `${thsLabel(ac)} TO`), h('div', { class: 'v', html: r.thsText.replace(' ', '&nbsp;') }), h('div', { class: 's' }, `TOCG ${r.towCg.toFixed(1)}%MAC`)),
   ));
   const msgs = [...r.errors.map(e => ['err', e]), ...r.warnings.map(w => ['warn', w])];
   if (msgs.length) root.append(h('ul', { class: 'msgs' }, msgs.map(([c, m]) => h('li', { class: c }, m))));
@@ -129,8 +130,8 @@ function render(ac, r) {
   // envelope + load diagram side by side on wide screens
   root.append(h('div', { class: 'card' }, h('h4', {}, 'CG ENVELOPE (%MAC)'), h('div', { class: 'body diagram' }, envelopeChart(ac, r)),
     h('div', { class: 'env-legend' },
-      h('span', {}, h('i', { style: { background: '#3aa0ff' } }), 'TAKEOFF'), h('span', {}, h('i', { style: { background: '#2fd0b0' } }), 'LANDING'),
-      h('span', {}, h('i', { style: { background: '#f2a33a' } }), 'ZFW'), h('span', { class: 'muted' }, 'APPROXIMATE ENVELOPES — SIM USE ONLY'))));
+      h('span', {}, h('i', { style: { background: 'var(--c-blue)' } }), 'TAKEOFF'), h('span', {}, h('i', { style: { background: 'var(--c-green)' } }), 'LANDING'),
+      h('span', {}, h('i', { style: { background: 'var(--c-amber)' } }), 'ZFW'), h('span', { class: 'muted' }, 'APPROXIMATE ENVELOPES — SIM USE ONLY'))));
 
   // weights table
   const row = (n, v, max) => {
@@ -167,27 +168,27 @@ function envelopeChart(ac, r) {
   const Y = y => T + (1 - (y - yMin) / (yMax - yMin)) * (H - T - B);
   const g = S('svg', { viewBox: `0 0 ${W} ${H}`, class: 'wb-diagram' });
   for (let x = Math.ceil(xMin / 5) * 5; x <= xMax; x += 5) {
-    g.append(S('line', { x1: X(x), x2: X(x), y1: T, y2: H - B, stroke: '#223040' }));
-    g.append(S('text', { x: X(x), y: H - B + 16, fill: '#8a9bb0', 'font-size': 11, 'text-anchor': 'middle' }, `${x}%`));
+    g.append(S('line', { x1: X(x), x2: X(x), y1: T, y2: H - B, stroke: 'var(--grid)' }));
+    g.append(S('text', { x: X(x), y: H - B + 16, fill: 'var(--muted)', 'font-size': 11, 'text-anchor': 'middle' }, `${x}%`));
   }
   const step = ac.wt.mtow > 150000 ? 20000 : 5000;
   for (let y = Math.ceil(yMin / step) * step; y <= yMax; y += step) {
-    g.append(S('line', { x1: L, x2: W - R, y1: Y(y), y2: Y(y), stroke: '#223040' }));
-    g.append(S('text', { x: L - 6, y: Y(y) + 4, fill: '#8a9bb0', 'font-size': 11, 'text-anchor': 'end' }, `${Math.round(toDisplay('wt', y) / 1000)}t`.replace('t', settings.get('wt') === 'lb' ? 'k' : 't')));
+    g.append(S('line', { x1: L, x2: W - R, y1: Y(y), y2: Y(y), stroke: 'var(--grid)' }));
+    g.append(S('text', { x: L - 6, y: Y(y) + 4, fill: 'var(--muted)', 'font-size': 11, 'text-anchor': 'end' }, `${Math.round(toDisplay('wt', y) / 1000)}t`.replace('t', settings.get('wt') === 'lb' ? 'k' : 't')));
   }
   const poly = (pts, stroke, dash, fill) => S('polygon', { points: pts.map(p => `${X(p[0])},${Y(p[1])}`).join(' '), fill: fill || 'none', stroke, 'stroke-width': 2, 'stroke-dasharray': dash || null });
-  g.append(poly(env.takeoff, '#3aa0ff', null, 'rgba(58,160,255,.06)'));
-  g.append(poly(env.landing, '#2fd0b0', '6 4'));
-  g.append(poly(env.zfw, '#f2a33a', '3 3'));
+  g.append(poly(env.takeoff, 'var(--c-blue)', null, 'rgba(40,120,220,.06)'));
+  g.append(poly(env.landing, 'var(--c-green)', '6 4'));
+  g.append(poly(env.zfw, 'var(--c-amber)', '3 3'));
   // max weight lines
   for (const [w, lab] of [[ac.wt.mtow, 'MTOW'], [ac.wt.mlw, 'MLW'], [ac.wt.mzfw, 'MZFW']]) {
-    g.append(S('text', { x: W - R - 2, y: Y(w) - 4, fill: '#5d6f84', 'font-size': 10, 'text-anchor': 'end', 'font-weight': 700 }, lab));
+    g.append(S('text', { x: W - R - 2, y: Y(w) - 4, fill: 'var(--dim)', 'font-size': 10, 'text-anchor': 'end', 'font-weight': 700 }, lab));
   }
-  g.append(S('polyline', { points: [[r.zfwCg, r.zfw], [r.towCg, r.tow], [r.lwCg, r.lw]].map(p => `${X(p[0])},${Y(p[1])}`).join(' '), fill: 'none', stroke: '#e7eef6', 'stroke-width': 1.5, 'stroke-dasharray': '4 3' }));
-  const pt = (cg, w, color, label) => [S('circle', { cx: X(cg), cy: Y(w), r: 7, fill: color, stroke: '#0c1117', 'stroke-width': 2 }),
+  g.append(S('polyline', { points: [[r.zfwCg, r.zfw], [r.towCg, r.tow], [r.lwCg, r.lw]].map(p => `${X(p[0])},${Y(p[1])}`).join(' '), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.5, 'stroke-dasharray': '4 3' }));
+  const pt = (cg, w, color, label) => [S('circle', { cx: X(cg), cy: Y(w), r: 7, fill: color, stroke: 'var(--panel)', 'stroke-width': 2 }),
     S('text', { x: X(cg) + 11, y: Y(w) + 4, fill: color, 'font-size': 12, 'font-weight': 800 }, label)];
-  g.append(...pt(r.zfwCg, r.zfw, '#f2a33a', 'ZFW'), ...pt(r.lwCg, r.lw, '#2fd0b0', 'LAW'), ...pt(r.towCg, r.tow, '#3aa0ff', 'TOW'));
-  g.append(S('text', { x: 6, y: H - 6, fill: '#5d6f84', 'font-size': 10, 'font-weight': 700 }, settings.get('wt') === 'lb' ? 'WT ×1000 LB' : 'WT (T)'));
+  g.append(...pt(r.zfwCg, r.zfw, 'var(--c-amber)', 'ZFW'), ...pt(r.lwCg, r.lw, 'var(--c-green)', 'LAW'), ...pt(r.towCg, r.tow, 'var(--c-blue)', 'TOW'));
+  g.append(S('text', { x: 6, y: H - 6, fill: 'var(--dim)', 'font-size': 10, 'font-weight': 700 }, settings.get('wt') === 'lb' ? 'WT ×1000 LB' : 'WT (T)'));
   return g;
 }
 
@@ -198,35 +199,35 @@ function loadDiagram(ac, r) {
   const X = a => 30 + (a - a0) / (a1 - a0) * (W - 60);
   const g = S('svg', { viewBox: `0 0 ${W} ${H}`, class: 'wb-diagram' });
   // fuselage
-  g.append(S('path', { d: `M14 75 Q20 30 70 30 H${W - 60} L${W - 10} 60 V90 L${W - 60} 120 H70 Q20 120 14 75 Z`, fill: '#121a23', stroke: '#33465b', 'stroke-width': 2 }));
+  g.append(S('path', { d: `M14 75 Q20 30 70 30 H${W - 60} L${W - 10} 60 V90 L${W - 60} 120 H70 Q20 120 14 75 Z`, fill: 'var(--panel2)', stroke: 'var(--line2)', 'stroke-width': 2 }));
   // MAC marker
   const lemac = ac.wb.lemac, temac = lemac + ac.wb.mac;
-  g.append(S('rect', { x: X(lemac), y: 22, width: X(temac) - X(lemac), height: 106, fill: 'rgba(58,160,255,.08)', stroke: '#2a4a6a', 'stroke-dasharray': '3 3' }));
-  g.append(S('text', { x: X(lemac) + 3, y: 18, fill: '#5d6f84', 'font-size': 9, 'font-weight': 700 }, 'MAC'));
+  g.append(S('rect', { x: X(lemac), y: 22, width: X(temac) - X(lemac), height: 106, fill: 'rgba(40,120,220,.08)', stroke: 'var(--c-blue)', 'stroke-dasharray': '3 3' }));
+  g.append(S('text', { x: X(lemac) + 3, y: 18, fill: 'var(--muted)', 'font-size': 9, 'font-weight': 700 }, 'MAC'));
   const zw = (W - 120) / ac.wb.zones.length / 1.15;
   r.zones.forEach(z => {
     const f = z.pax / z.seats;
     const x = X(z.arm) - zw / 2;
-    g.append(S('rect', { x, y: 38, width: zw, height: 34, rx: 4, fill: '#1c2835', stroke: '#33465b' }));
-    g.append(S('rect', { x, y: 38, width: zw * f, height: 34, rx: 4, fill: 'rgba(242,163,58,.55)' }));
-    g.append(S('text', { x: x + zw / 2, y: 52, fill: '#e7eef6', 'font-size': 11, 'font-weight': 800, 'text-anchor': 'middle' }, z.id));
-    g.append(S('text', { x: x + zw / 2, y: 66, fill: '#c9d6e3', 'font-size': 11, 'text-anchor': 'middle' }, `${z.pax}/${z.seats}`));
+    g.append(S('rect', { x, y: 38, width: zw, height: 34, rx: 3, fill: 'var(--panel)', stroke: 'var(--line2)' }));
+    g.append(S('rect', { x, y: 38, width: zw * f, height: 34, rx: 3, fill: 'rgba(230,150,30,.45)' }));
+    g.append(S('text', { x: x + zw / 2, y: 52, fill: 'var(--text)', 'font-size': 11, 'font-weight': 800, 'text-anchor': 'middle' }, z.id));
+    g.append(S('text', { x: x + zw / 2, y: 66, fill: 'var(--muted)', 'font-size': 11, 'text-anchor': 'middle' }, `${z.pax}/${z.seats}`));
   });
   const hw = 62;
   r.holds.forEach(x0 => {
     const f = x0.weight / x0.max;
     const x = X(x0.arm) - hw / 2;
-    g.append(S('rect', { x, y: 80, width: hw, height: 32, rx: 4, fill: '#1c2835', stroke: '#33465b' }));
-    g.append(S('rect', { x, y: 80, width: hw * Math.min(1, f), height: 32, rx: 4, fill: f > 1 ? 'rgba(255,84,104,.7)' : 'rgba(58,160,255,.5)' }));
-    g.append(S('text', { x: x + hw / 2, y: 93, fill: '#e7eef6', 'font-size': 10, 'font-weight': 800, 'text-anchor': 'middle' }, x0.id));
-    g.append(S('text', { x: x + hw / 2, y: 106, fill: '#c9d6e3', 'font-size': 10, 'text-anchor': 'middle' }, Wt(x0.weight)));
+    g.append(S('rect', { x, y: 80, width: hw, height: 32, rx: 3, fill: 'var(--panel)', stroke: 'var(--line2)' }));
+    g.append(S('rect', { x, y: 80, width: hw * Math.min(1, f), height: 32, rx: 3, fill: f > 1 ? 'rgba(220,50,60,.6)' : 'rgba(40,120,220,.35)' }));
+    g.append(S('text', { x: x + hw / 2, y: 93, fill: 'var(--text)', 'font-size': 10, 'font-weight': 800, 'text-anchor': 'middle' }, x0.id));
+    g.append(S('text', { x: x + hw / 2, y: 106, fill: 'var(--muted)', 'font-size': 10, 'text-anchor': 'middle' }, Wt(x0.weight)));
   });
   // CG markers
   const cgArm = pct => lemac + ac.wb.mac * pct / 100;
-  for (const [pct, c] of [[r.zfwCg, '#f2a33a'], [r.towCg, '#3aa0ff']]) {
+  for (const [pct, c] of [[r.zfwCg, 'var(--c-amber)'], [r.towCg, 'var(--c-blue)']]) {
     g.append(S('path', { d: `M${X(cgArm(pct))} 124 l-6 10 h12 z`, fill: c }));
   }
-  g.append(S('text', { x: X(cgArm(r.towCg)) + 9, y: 143, fill: '#3aa0ff', 'font-size': 10, 'font-weight': 800 }, `TOCG ${r.towCg.toFixed(1)}%`));
+  g.append(S('text', { x: X(cgArm(r.towCg)) + 9, y: 143, fill: 'var(--c-blue)', 'font-size': 10, 'font-weight': 800 }, `TOCG ${r.towCg.toFixed(1)}%`));
   return g;
 }
 

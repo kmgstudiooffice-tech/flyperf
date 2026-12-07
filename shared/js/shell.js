@@ -9,24 +9,25 @@ import { fetchOfp } from './simbrief.js';
 import { CONTAMINANTS, rwycc, RWYCC_TEXT, contaminant } from './rwycond.js';
 import { windComponents } from './atmos.js';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 
 export function currentAircraft() { return getAircraft(settings.get('aircraft')); }
 
 // ------------------------------------------------------------ top bar
 export function mountShell({ badge, title, actions = [], onAircraft, onSettings }) {
   const sel = h('select', { class: 'ac-select', 'aria-label': 'Aircraft' },
-    listAircraft().map(a => h('option', { value: a.id }, `${a.name} · ${a.engine}`)));
+    listAircraft().map(a => h('option', { value: a.id }, `${a.name}  (${a.engine})`)));
   sel.value = settings.get('aircraft');
   sel.addEventListener('change', () => { settings.set('aircraft', sel.value); onAircraft && onAircraft(currentAircraft()); });
   settings.on(keys => { if (keys.includes('aircraft')) sel.value = settings.get('aircraft'); });
 
   const bar = $('#topbar');
   bar.append(
-    h('div', { class: 'brand' }, h('span', { class: 'badge' }, badge), h('span', { class: 'title' }, title)),
+    h('div', { class: 'brand' }, h('span', { class: 'badge' }, badge), h('span', { class: 'title' }, 'FlyPerf')),
     h('div', { class: 'ac-wrap' }, sel),
     h('div', { class: 'spacer' }),
     ...actions.map(a => h('button', { class: `btn top ${a.primary ? 'primary' : ''}`, onclick: a.onClick, title: a.title || a.label }, a.label)),
+    h('button', { class: 'icon-btn top', 'aria-label': 'Day / night', title: 'DAY / NIGHT', onclick: () => settings.set('theme', settings.get('theme') === 'night' ? 'day' : 'night') }, themeIcon()),
     h('button', { class: 'icon-btn top', 'aria-label': 'Settings', onclick: () => openSettings(onSettings) }, '⚙'),
   );
   const net = h('span', { class: 'net' });
@@ -36,6 +37,21 @@ export function mountShell({ badge, title, actions = [], onAircraft, onSettings 
     h('span', { class: 'spacer' }),
     net, h('span', { class: 'ver' }, `v${VERSION}`),
   );
+}
+
+function themeIcon() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 20 20'); svg.setAttribute('width', '18'); svg.setAttribute('height', '18');
+  svg.innerHTML = '<circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"/>';
+  return svg;
+}
+
+function themeSeg() {
+  const wrap = h('div', { class: 'seg' });
+  const draw = () => { wrap.innerHTML = ''; [['day', 'DAY'], ['night', 'NIGHT']].forEach(([v, l]) => wrap.append(h('button', { class: settings.get('theme') === v ? 'on' : '', onclick: () => { settings.set('theme', v); draw(); } }, l))); };
+  draw();
+  return wrap;
 }
 
 export function openSettings(extra) {
@@ -57,6 +73,7 @@ export function openSettings(extra) {
         h('div', { class: 'set-row' }, h('label', {}, 'DISTANCE'), segs('dist', ['m', 'ft'])),
         h('div', { class: 'set-row' }, h('label', {}, 'PRESSURE'), segs('press', ['hPa', 'inHg'])),
         h('div', { class: 'set-row' }, h('label', {}, 'ON-SCREEN KEYPAD'), kp),
+        h('div', { class: 'set-row' }, h('label', {}, 'DISPLAY'), themeSeg()),
         h('div', { class: 'set-row' }, h('label', {}, 'SIMBRIEF USER'), sb),
       );
       if (extra) extra(el);
@@ -142,7 +159,7 @@ export function airportPanel(role, extraFields = []) {
       { type: 'num', key: 'toda', label: 'TODA', kind: 'dist', min: 300, max: 7000 },
       { type: 'num', key: 'asda', label: 'ASDA', kind: 'dist', min: 300, max: 7000 },
       { type: 'num', key: 'shift', label: 'INTERSECTION SHIFT', kind: 'dist', min: 0, max: 4000 },
-      { type: 'seg', key: 'lineup', label: 'LINE-UP', options: [['0', 'NONE'], ['90', '90°'], ['180', '180°']] },
+      { type: 'seg', key: 'lineup', label: 'LINE-UP', options: [['0', 'NONE'], ['90', '90°'], ['180', '180°']], wide: true },
     );
   } else {
     fields.push({ type: 'num', key: 'lda', label: 'LDA', kind: 'dist', min: 300, max: 6000 });

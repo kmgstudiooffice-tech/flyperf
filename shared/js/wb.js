@@ -78,7 +78,7 @@ export function computeWB(ac, inp) {
     dowCgPct: dowCg,
   };
   res.ths = thsFromCg(ac, res.towCg);
-  res.thsText = formatThs(res.ths);
+  res.thsText = formatThs(ac, res.ths);
 
   const lim = [
     ['ZFW', zfw, ac.wt.mzfw], ['TOW', tow, ac.wt.mtow], ['LAW', lw, ac.wt.mlw], ['TAXI', ramp, ac.wt.mtw],
@@ -152,7 +152,7 @@ export function loadsheetText(ac, r, meta = {}) {
   L.push(`UNDERLOAD BEFORE LMC ${num(r.underload)}  LIMIT ${r.limitBy}`);
   L.push('');
   L.push(`DOI CG ${r.dowCgPct.toFixed(1)}   MACZFW ${r.zfwCg.toFixed(1)}   MACTOW ${r.towCg.toFixed(1)}   MACLAW ${r.lwCg.toFixed(1)}`);
-  L.push(`STAB TO ${r.thsText}`);
+  L.push(`${ac.wb.ths.type === 'units' ? 'STAB TRIM TO' : 'THS TO'} ${r.thsText}`);
   L.push(`PAX ${r.paxTotal}  TTL ${r.paxTotal}`);
   L.push('');
   L.push(r.ok ? 'LOADSHEET WITHIN LIMITS' : 'CHECK LIMITS: ' + [...r.errors, ...r.warnings].join(' / '));

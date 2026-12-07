@@ -7,31 +7,52 @@ import { brakingMu, contaminantDecel, maxCrosswind, makeCond } from './rwycond.j
 
 const DT = 0.05;
 
-export const FAILURES = [
+// Generic non-normal landing cases (approximate). conf: 'R' = reduced landing
+// configuration (Airbus CONF 3 / Boeing flaps 25), dvref added to VREF.
+const AIRBUS_FAILURES = [
   { id: 'NONE', label: 'NO FAILURE' },
-  { id: 'ENG_OUT', label: 'ONE ENGINE INOPERATIVE', conf: '3', revFrac: 0.5 },
-  { id: 'HYD_G', label: 'HYD G SYS LO', conf: '3', revFrac: 0.5, ab: false, mu: 0.9, factor: 1.05 },
+  { id: 'ENG_OUT', label: 'ONE ENGINE INOPERATIVE', conf: 'R', revFrac: 0.5 },
+  { id: 'HYD_G', label: 'HYD G SYS LO', conf: 'R', revFrac: 0.5, ab: false, mu: 0.9, factor: 1.05 },
   { id: 'HYD_Y', label: 'HYD Y SYS LO', revFrac: 0.5, factor: 1.08 },
-  { id: 'HYD_B', label: 'HYD B SYS LO', conf: '3', factor: 1.0 },
-  { id: 'HYD_GY', label: 'HYD G + Y SYS LO', conf: '3', dvref: 25, revFrac: 0, ab: false, mu: 0.55, factor: 1.1 },
-  { id: 'HYD_GB', label: 'HYD G + B SYS LO', conf: '3', dvref: 10, revFrac: 0.5, ab: false, mu: 0.85, factor: 1.1 },
-  { id: 'HYD_BY', label: 'HYD B + Y SYS LO', conf: '3', dvref: 0, revFrac: 0.5, factor: 1.15 },
-  { id: 'FLAPS_LOCKED', label: 'FLAPS LOCKED (SLATS OK)', conf: '3', dvref: 25 },
-  { id: 'SLATS_LOCKED', label: 'SLATS LOCKED (FLAPS OK)', conf: '3', dvref: 10 },
-  { id: 'CLEAN', label: 'SLATS + FLAPS LOCKED AT 0', conf: '3', dvref: 55, factor: 1.05 },
+  { id: 'HYD_B', label: 'HYD B SYS LO', conf: 'R', factor: 1.0 },
+  { id: 'HYD_GY', label: 'HYD G + Y SYS LO', conf: 'R', dvref: 25, revFrac: 0, ab: false, mu: 0.55, factor: 1.1 },
+  { id: 'HYD_GB', label: 'HYD G + B SYS LO', conf: 'R', dvref: 10, revFrac: 0.5, ab: false, mu: 0.85, factor: 1.1 },
+  { id: 'HYD_BY', label: 'HYD B + Y SYS LO', conf: 'R', dvref: 0, revFrac: 0.5, factor: 1.15 },
+  { id: 'FLAPS_LOCKED', label: 'FLAPS LOCKED (SLATS OK)', conf: 'R', dvref: 25 },
+  { id: 'SLATS_LOCKED', label: 'SLATS LOCKED (FLAPS OK)', conf: 'R', dvref: 10 },
+  { id: 'CLEAN', label: 'SLATS + FLAPS LOCKED AT 0', conf: 'R', dvref: 55, factor: 1.05 },
   { id: 'ANTISKID', label: 'ANTI-SKID INOP / BRAKES ALTN W/O A-SKID', ab: false, mu: 0.55 },
   { id: 'REV_INOP', label: 'BOTH REVERSERS INOP', revFrac: 0 },
   { id: 'SPLR', label: 'GROUND SPOILERS FAULT', factor: 1.15, spoilers: false },
-  { id: 'DIRECT', label: 'F/CTL DIRECT LAW', conf: '3', factor: 1.03 },
-  { id: 'ELEC_EMER', label: 'ELEC EMER CONFIG', conf: '3', revFrac: 0, ab: false, mu: 0.6, factor: 1.05 },
+  { id: 'DIRECT', label: 'F/CTL DIRECT LAW', conf: 'R', factor: 1.03 },
+  { id: 'ELEC_EMER', label: 'ELEC EMER CONFIG', conf: 'R', revFrac: 0, ab: false, mu: 0.6, factor: 1.05 },
 ];
 
-export function failure(id) { return FAILURES.find(f => f.id === id) || FAILURES[0]; }
+const BOEING_FAILURES = [
+  { id: 'NONE', label: 'NO FAILURE' },
+  { id: 'ENG_OUT', label: 'ONE ENGINE INOPERATIVE', conf: 'R', revFrac: 0.5 },
+  { id: 'HYD_L', label: 'HYD PRESS SYS L', revFrac: 0.5, factor: 1.03 },
+  { id: 'HYD_C', label: 'HYD PRESS SYS C', conf: 'R', factor: 1.08 },
+  { id: 'HYD_R', label: 'HYD PRESS SYS R', revFrac: 0.5, ab: false, mu: 0.9, factor: 1.05 },
+  { id: 'HYD_LC', label: 'HYD PRESS SYS L + C', conf: 'R', dvref: 10, revFrac: 0.5, ab: false, mu: 0.85, factor: 1.12 },
+  { id: 'HYD_CR', label: 'HYD PRESS SYS C + R', conf: 'R', dvref: 10, revFrac: 0.5, ab: false, mu: 0.6, factor: 1.12 },
+  { id: 'TE_UP', label: 'TRAILING EDGE FLAPS UP', conf: 'R', dvref: 40, factor: 1.05 },
+  { id: 'LE_UP', label: 'LEADING EDGE SLATS UP / DISAGREE', conf: 'R', dvref: 25 },
+  { id: 'FLAPS_UP', label: 'FLAPS AND SLATS UP (CLEAN)', conf: 'R', dvref: 60, factor: 1.05 },
+  { id: 'ALTN_FLAPS', label: 'FLAPS PRIMARY FAIL (ALTN FLAPS)', conf: 'R', factor: 1.0 },
+  { id: 'ANTISKID', label: 'ANTISKID INOP', ab: false, mu: 0.55 },
+  { id: 'REV_INOP', label: 'BOTH REVERSERS INOP', revFrac: 0 },
+  { id: 'SPLR', label: 'SPEEDBRAKE / SPOILERS INOP', factor: 1.15, spoilers: false },
+  { id: 'SEC_MODE', label: 'FLIGHT CONTROLS SECONDARY MODE', conf: 'R', dvref: 0, factor: 1.05 },
+  { id: 'STBY_PWR', label: 'STANDBY POWER (RAT) ONLY', conf: 'R', revFrac: 0, ab: false, mu: 0.6, factor: 1.05 },
+];
 
-function clKey(conf) { return conf === 'FULL' ? 'FULL' : 'LDG3'; }
+export function failuresFor(ac) { return ac.maker === 'BOEING' ? BOEING_FAILURES : AIRBUS_FAILURES; }
+export function failure(ac, id) { const l = failuresFor(ac); return l.find(f => f.id === id) || l[0]; }
 
 export function vls(ac, W, conf) {
-  const vs = Math.sqrt(2 * W * G / (RHO0 * ac.S * ac.clmax[clKey(conf)])) / KT;
+  const c = ac.ldg[conf] || ac.ldg[ac.ldgConfs[0]];
+  const vs = Math.sqrt(2 * W * G / (RHO0 * ac.S * c.cl)) / KT;
   return { vs, vls: 1.23 * vs };
 }
 
@@ -56,7 +77,7 @@ export function landingRun(ac, c, W, o) {
   const air = tAir * (gs0 + vTd) / 2;
   const tTr = o.operational ? 2.0 : 1.0;
   let vg = Math.max(1, vTd), x = 0, t = 0;
-  const cd = ac.cd0[clKey(o.conf)] + ac.cdGear + (o.spoilers === false ? 0.0 : 0.08);
+  const cd = (ac.ldg[o.conf] || ac.ldg[ac.ldgConfs[0]]).cd0 + ac.cdGear + (o.spoilers === false ? 0.0 : 0.08);
   const clg = o.spoilers === false ? 0.7 : 0.15;
   const slope = (c.slopePct || 0) / 100;
   const revForce = (o.revFrac || 0) * ac.nEng * ac.revFrac * ac.thrust * 1000;
@@ -84,11 +105,11 @@ export function landingRun(ac, c, W, o) {
   return { air, ground: x, total: air + x, gs: gs0 / KT };
 }
 
-function climbGrad(ac, W, conf, vEas, tStatic, nEng, gearDown) {
+// cfg: { cd0 } of the configuration flown
+function climbGrad(ac, W, cfg, vEas, tStatic, nEng, gearDown) {
   const q = 0.5 * RHO0 * (vEas * KT) ** 2;
   const cl = W * G / (q * ac.S);
-  const key = conf === 'FULL' ? 'FULL' : conf === 'LDG3' ? 'LDG3' : conf;
-  const cd = ac.cd0[key] + ac.k * cl * cl + (gearDown ? ac.cdGear : 0) + (nEng < ac.nEng ? ac.cdOei : 0);
+  const cd = cfg.cd0 + ac.k * cl * cl + (gearDown ? ac.cdGear : 0) + (nEng < ac.nEng ? ac.cdOei : 0);
   const T = nEng * tStatic * 0.85;
   return (T - q * ac.S * cd) / (W * G);
 }
@@ -102,15 +123,18 @@ function context(ac, inp) {
 }
 
 // Approach speed
+// Airbus: VAPP = VLS + max(5, HW/3) ≤ 15.  Boeing: VAPP = VREF + max(5, HW/2) ≤ 20.
 export function approachSpeeds(ac, W, conf, c, fail, inp) {
-  const vf = vls(ac, W, 'FULL').vls;
+  const normal = ac.ldgConfs[0];
+  const vf = vls(ac, W, normal).vls;
   const vc = vls(ac, W, conf).vls;
   const vref = vf;
-  let base = conf === 'FULL' ? vf : vc;
+  let base = conf === normal ? vf : vc;
   let dv = fail?.dvref || 0;
-  if (fail?.dvref) base = vref; // failure increments are applied to VREF (CONF FULL)
-  if (inp.ice) dv = Math.max(dv, conf === 'FULL' ? 5 : 10);
-  const windCorr = clamp(Math.max(0, (c.windTowerHead ?? c.headwind)) / 3, 5, 15);
+  if (fail?.dvref) base = vref; // failure increments are applied to the normal-config VREF
+  if (inp.ice) dv = Math.max(dv, conf === normal ? 5 : 10);
+  const boeing = ac.maker === 'BOEING';
+  const windCorr = clamp(Math.max(0, c.headwind) / (boeing ? 2 : 3), 5, boeing ? 20 : 15);
   const corr = inp.vappInc != null && inp.vappInc !== '' ? Number(inp.vappInc) : (dv >= 20 ? Math.max(0, windCorr - 5) : windCorr);
   const vapp = base + dv + corr + (inp.overspeed || 0);
   return { vls: vc, vref, dvref: dv, corr, vapp };
@@ -120,9 +144,10 @@ export function computeLanding(ac, raw) {
   const c = context(ac, raw);
   const W = raw.lw;
   const warnings = [];
-  const fail = raw.mode === 'INFLIGHT' ? failure(raw.failure) : failure('NONE');
-  let conf = raw.conf || 'FULL';
-  if (fail.conf && conf === 'FULL') { conf = fail.conf; warnings.push(`LANDING CONF ${conf} (FAILURE)`); }
+  const fail = raw.mode === 'INFLIGHT' ? failure(ac, raw.failure) : failure(ac, 'NONE');
+  let conf = ac.ldg[raw.conf] ? raw.conf : ac.ldgConfs[0];
+  const confName = ac.maker === 'BOEING' ? 'FLAPS' : 'CONF';
+  if (fail.conf === 'R' && conf === ac.ldgConfs[0]) { conf = ac.ldgConfs[1]; warnings.push(`LANDING ${confName} ${conf} (FAILURE)`); }
   const cond = c.cond;
   if (cond.code === 0) return { error: 'RWYCC 0 (NIL) — LANDING NOT PERMITTED' };
   const xwMax = maxCrosswind(cond.code, ac.xwindLdg);
@@ -137,10 +162,10 @@ export function computeLanding(ac, raw) {
 
   // Landing climb / approach climb (WAT) at the actual OAT
   const tSt = staticThrust(ac, c.pa, c.oat);
-  const gaConf = conf === 'FULL' ? 'LDG3' : '2';
-  const vsGa = Math.sqrt(2 * W * G / (RHO0 * ac.S * ac.clmax[gaConf === 'LDG3' ? 'LDG3' : '2'])) / KT;
-  const gradApp = climbGrad(ac, W, gaConf, 1.23 * vsGa * 1.05, tSt, ac.nEng - 1, false);
-  const gradLdg = climbGrad(ac, W, conf === 'FULL' ? 'FULL' : 'LDG3', sp.vls, tSt, ac.nEng, true);
+  const ga = ac.to[ac.ldg[conf].ga];
+  const vsGa = Math.sqrt(2 * W * G / (RHO0 * ac.S * ga.cl)) / KT;
+  const gradApp = climbGrad(ac, W, ga, 1.23 * vsGa * 1.05, tSt, ac.nEng - 1, false);
+  const gradLdg = climbGrad(ac, W, ac.ldg[conf], sp.vls, tSt, ac.nEng, true);
   if (gradApp < 0.021) warnings.push(`APPROACH CLIMB GRADIENT ${(gradApp * 100).toFixed(1)}% < 2.1%`);
   if (gradLdg < 0.032) warnings.push(`LANDING CLIMB GRADIENT ${(gradLdg * 100).toFixed(1)}% < 3.2%`);
 
@@ -211,7 +236,7 @@ export function computeLanding(ac, raw) {
 
 function brakingTable(ac, c, W, conf, fail, raw, revFull, autoAir, lda) {
   const modes = [{ id: 'MAX', label: 'MAX MANUAL', decel: 'MAX' }];
-  if (fail.ab !== false) for (const a of [...ac.autobrake].reverse()) modes.push({ id: a.id, label: `AUTOBRAKE ${a.id}`, decel: a.decel });
+  if (fail.ab !== false) for (const a of [...ac.autobrake].reverse()) modes.push({ id: a.id, label: `AUTOBRAKE ${a.label || a.id}`, decel: a.decel });
   const fac = 1.15 * (fail.factor || 1);
   const sp = approachSpeeds(ac, W, conf, c, fail, raw);
   return modes.map(m => {

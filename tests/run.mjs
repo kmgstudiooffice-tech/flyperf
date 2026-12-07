@@ -15,12 +15,12 @@ const test = (name, fn) => {
 };
 
 const toBase = (ac, o = {}) => ({
-  tow: ac.wt.mtow * 0.9, elevFt: 0, qnh: 1013, slopePct: 0, tora: 3000, toda: 3000, asda: 3000,
+  tow: ac.wt.mtow * 0.9, elevFt: 0, qnh: 1013, slopePct: 0, tora: 3600, toda: 3600, asda: 3600,
   headwind: 0, crosswind: 0, oat: 15, cond: makeCond('DRY'), packs: true, antiIce: 'OFF', thrust: 'FLEX', conf: 'OPT', cg: 27, ...o,
 });
 const ldBase = (ac, o = {}) => ({
-  lw: ac.wt.mlw * 0.95, elevFt: 0, qnh: 1013, oat: 15, headwind: 0, crosswind: 0, lda: 2500, slopePct: 0,
-  cond: makeCond('DRY'), conf: 'FULL', mode: 'INFLIGHT', braking: 'MAX', rev: true, failure: 'NONE', ...o,
+  lw: ac.wt.mlw * 0.95, elevFt: 0, qnh: 1013, oat: 15, headwind: 0, crosswind: 0, lda: 3000, slopePct: 0,
+  cond: makeCond('DRY'), conf: ac.ldgConfs[0], mode: 'INFLIGHT', braking: 'MAX', rev: true, failure: 'NONE', ...o,
 });
 
 console.log('atmosphere / parsing');
@@ -46,7 +46,7 @@ test('SimBrief lbs conversion', () => {
 
 console.log('takeoff');
 for (const ac of listAircraft()) {
-  test(`${ac.id}: 90% MTOW on 3000 m dry is possible with FLEX`, () => {
+  test(`${ac.id}: 90% MTOW on 3600 m dry is possible with FLEX`, () => {
     const r = computeTakeoff(ac, toBase(ac));
     assert.ok(r.ok, r.error); assert.equal(r.thrust, 'FLEX');
     assert.ok(r.v1 <= r.vr && r.vr <= r.v2, `${r.v1}/${r.vr}/${r.v2}`);
@@ -54,10 +54,10 @@ for (const ac of listAircraft()) {
     assert.ok(r.tod <= r.toda && r.asd <= r.asda);
   });
 }
-const a320 = getAircraft('A320');
+const a320 = getAircraft('A20N');
 test('heavier → higher V2 and lower FLEX', () => {
-  const lo = computeTakeoff(a320, toBase(a320, { tow: 62000, conf: '1+F' }));
-  const hi = computeTakeoff(a320, toBase(a320, { tow: 75000, conf: '1+F' }));
+  const lo = computeTakeoff(a320, toBase(a320, { tow: 62000, conf: '1+F', tora: 3000, toda: 3000, asda: 3000 }));
+  const hi = computeTakeoff(a320, toBase(a320, { tow: 75000, conf: '1+F', tora: 3000, toda: 3000, asda: 3000 }));
   assert.ok(hi.v2 > lo.v2); assert.ok(hi.flex < lo.flex);
 });
 test('tailwind reduces FLEX', () => {
@@ -79,8 +79,8 @@ test('excess depth is rejected', () => {
   assert.ok(r.error);
 });
 test('short runway at MTOW is rejected with limit', () => {
-  const r = computeTakeoff(a320, toBase(a320, { tow: 78000, tora: 1500, toda: 1500, asda: 1500 }));
-  assert.ok(r.error); assert.ok(r.mtowPerConf['1+F'].w < 78000);
+  const r = computeTakeoff(a320, toBase(a320, { tow: 79000, tora: 1500, toda: 1500, asda: 1500 }));
+  assert.ok(r.error); assert.ok(r.mtowPerConf['1+F'].w < 79000);
 });
 test('hot & high reduces performance MTOW', () => {
   const sl = computeTakeoff(a320, toBase(a320, { thrust: 'TOGA' }));
@@ -88,6 +88,28 @@ test('hot & high reduces performance MTOW', () => {
   assert.ok(hh.mtowPerConf['1+F'].w < sl.mtowPerConf['1+F'].w);
 });
 test('THS: forward CG → more nose-up trim', () => assert.ok(thsFromCg(a320, 20) > thsFromCg(a320, 32)));
+const b77w = getAircraft('B77W');
+test('Boeing: flaps 5/15/20 and derate TO2 lowers performance MTOW', () => {
+  const full = computeTakeoff(b77w, toBase(b77w, { thrust: 'TOGA', derate: 'TO', tora: 3000, toda: 3000, asda: 3000 }));
+  const d2 = computeTakeoff(b77w, toBase(b77w, { thrust: 'TOGA', derate: 'TO2', tora: 3000, toda: 3000, asda: 3000 }));
+  assert.ok(['5', '15', '20'].includes(full.conf));
+  assert.ok(d2.mtowPerConf['15'].w < full.mtowPerConf['15'].w);
+  assert.equal(d2.derate, 'TO2');
+});
+test('Boeing: derate lowers VMCG', () => {
+  const a = computeTakeoff(b77w, toBase(b77w, { derate: 'TO' })), b = computeTakeoff(b77w, toBase(b77w, { derate: 'TO2' }));
+  assert.ok(b.vmcg < a.vmcg);
+});
+test('Boeing: stab trim in units', () => { const v = thsFromCg(b77w, 25); assert.ok(v > 2 && v < 8); });
+test('Boeing: VREF30 plausible and flaps 25 faster', () => {
+  const a = computeLanding(b77w, ldBase(b77w, { conf: '30' })), b = computeLanding(b77w, ldBase(b77w, { conf: '25' }));
+  assert.ok(a.vref > 135 && a.vref < 160, String(a.vref)); assert.ok(b.vls > a.vls);
+  assert.ok(a.table.some(t => t.mode === 'MAXAUTO'));
+});
+test('Boeing failure: TE flaps up → flaps 25 + 40 kt', () => {
+  const r = computeLanding(b77w, ldBase(b77w, { failure: 'TE_UP' }));
+  assert.equal(r.conf, '25'); assert.ok(r.vapp >= r.vref + 40);
+});
 
 console.log('landing');
 for (const ac of listAircraft()) {
@@ -138,13 +160,13 @@ test('weights add up', () => {
   assert.ok(r.ok, r.errors.join(','));
 });
 test('aft loading moves CG aft', () => {
-  const ac = getAircraft('A320');
+  const ac = getAircraft('A20N');
   const f = computeWB(ac, { pax: { '0A': 60 }, cargo: {}, blockFuel: 5000, taxiFuel: 0, tripFuel: 0 });
   const a = computeWB(ac, { pax: { '0C': 60 }, cargo: {}, blockFuel: 5000, taxiFuel: 0, tripFuel: 0 });
   assert.ok(a.zfwCg > f.zfwCg + 5);
 });
 test('overload detected', () => {
-  const ac = getAircraft('A320');
+  const ac = getAircraft('A20N');
   const r = computeWB(ac, { pax: distributePax(ac, 180), cargo: distributeCargo(ac, 9000), blockFuel: 18000, taxiFuel: 200, tripFuel: 3000 });
   assert.ok(!r.ok);
 });
@@ -152,7 +174,7 @@ test('every aircraft: typical load inside envelopes', () => {
   for (const ac of listAircraft()) {
     const seats = ac.wb.zones.reduce((s, z) => s + z.seats, 0);
     const big = ac.wt.mtow > 150000;
-    const r = computeWB(ac, { pax: distributePax(ac, Math.round(seats * 0.8)), cargo: distributeCargo(ac, big ? 10000 : 2000), blockFuel: big ? 60000 : 8000, taxiFuel: big ? 600 : 200, tripFuel: big ? 45000 : 5500 });
+    const r = computeWB(ac, { pax: distributePax(ac, Math.round(seats * 0.8)), cargo: distributeCargo(ac, big ? 12000 : 2000), blockFuel: big ? 70000 : 8000, taxiFuel: big ? 600 : 200, tripFuel: big ? 55000 : 5500 });
     assert.ok(r.errors.length === 0, `${ac.id}: ${r.errors.join(', ')}`);
   }
 });

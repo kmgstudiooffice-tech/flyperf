@@ -1,7 +1,8 @@
 // LDG PERF — landing performance module (dispatch + in-flight with failures).
 import { h, $, settings, Store, Form, toast, registerSW, installHint, copyText, fmtU, unitLabel } from '../shared/js/ui.js';
 import { mountShell, currentAircraft, airportPanel, weatherPanel, wxDefaults, importSimbrief, importTransfer, selectAirport, applyMetar } from '../shared/js/shell.js';
-import { computeLanding, FAILURES } from '../shared/js/perf-landing.js';
+import { computeLanding, failuresFor } from '../shared/js/perf-landing.js';
+import { confLabel, isBoeing } from '../shared/js/aircraft.js';
 import { makeCond } from '../shared/js/rwycond.js';
 import { loadAirports } from '../shared/js/airports.js';
 import { runwayDiagram } from '../shared/js/svg.js';
@@ -11,21 +12,22 @@ const store = new Store('flyperf.ldg', {
   braking: 'MED', rev: 'ON', vappInc: null, ice: 'NO', autoland: 'NO',
 });
 
-const brakeOpts = () => [['MAX', 'MAX'], ...currentAircraft().autobrake.map(a => [a.id, a.id])];
+const ac0 = () => currentAircraft();
+const brakeOpts = () => [['MAX', 'MAN'], ...ac0().autobrake.map(a => [a.id, a.label || a.id])];
 
 const aircraftPanel = {
   title: 'AIRCRAFT / APPROACH', id: 'ac',
   fields: [
     { type: 'seg', key: 'mode', label: 'MODE', options: [['DISPATCH', 'DISPATCH'], ['INFLIGHT', 'IN-FLIGHT']], wide: true },
-    { type: 'num', key: 'lw', label: 'LANDING WT', kind: 'wt', min: () => Math.round(currentAircraft().wt.dow * 0.9), max: () => Math.round(currentAircraft().wt.mtow) },
-    { type: 'select', key: 'failure', label: 'FAILURE', options: FAILURES.map(f => [f.id, f.label]), full: true, show: st => st.mode === 'INFLIGHT' },
-    { type: 'seg', key: 'conf', label: 'CONF', options: [['FULL', 'FULL'], ['3', '3']] },
-    { type: 'seg', key: 'braking', label: 'BRAKING (SELECTED)', options: brakeOpts, wide: true, show: st => st.mode === 'INFLIGHT' },
-    { type: 'seg', key: 'rev', label: 'REVERSERS', options: [['ON', 'MAX REV'], ['OFF', 'NO REV']], wide: true, show: st => st.mode === 'INFLIGHT' },
+    { type: 'num', key: 'lw', label: 'LANDING WT', kind: 'wt', min: () => Math.round(ac0().wt.dow * 0.9), max: () => Math.round(ac0().wt.mtow) },
+    { type: 'seg', key: 'conf', label: 'CONF', labelFn: () => confLabel(ac0()), options: () => ac0().ldgConfs.map(c => [c, c]) },
+    { type: 'select', key: 'failure', label: 'FAILURE', options: () => failuresFor(ac0()).map(f => [f.id, f.label]), wide: true, show: st => st.mode === 'INFLIGHT' },
+    { type: 'seg', key: 'braking', label: 'BRAKING', options: brakeOpts, wide: true, show: st => st.mode === 'INFLIGHT' },
+    { type: 'seg', key: 'rev', label: 'REVERSERS', options: [['ON', 'MAX REV'], ['OFF', 'NO REV']], show: st => st.mode === 'INFLIGHT' },
     { type: 'num', key: 'vappInc', label: 'VAPP CORR', unit: 'kt', min: 0, max: 20, optional: true },
     { type: 'seg', key: 'ice', label: 'ICE ACCRETION', options: [['NO', 'NO'], ['YES', 'YES']] },
     { type: 'seg', key: 'autoland', label: 'AUTOLAND', options: [['NO', 'NO'], ['YES', 'YES']] },
-    { type: 'info', key: 'mlwInfo', label: 'MLW (STRUCT)', render: () => `${fmtU('wt', currentAircraft().wt.mlw)} <span class="muted">${unitLabel('wt')}</span>` },
+    { type: 'info', key: 'mlwInfo', label: 'MLW', render: () => `${fmtU('wt', ac0().wt.mlw)} <span class="muted">${unitLabel('wt')}</span>` },
   ],
 };
 
@@ -38,13 +40,16 @@ const form = new Form($('#form'), store, [airportPanel('ldg'), weatherPanel(), a
 });
 
 function fixBraking() {
+  const ac = ac0();
   const ids = brakeOpts().map(o => o[0]);
-  if (!ids.includes(store.get('braking'))) store.set('braking', ids.includes('MED') ? 'MED' : ids.includes('3') ? '3' : 'MAX');
+  if (!ids.includes(store.get('braking'))) store.set('braking', ac.abDefault || 'MAX');
+  if (!ac.ldg[store.get('conf')]) store.set('conf', ac.ldgConfs[0]);
+  if (!failuresFor(ac).some(f => f.id === store.get('failure'))) store.set('failure', 'NONE');
 }
 fixBraking();
 
 mountShell({
-  badge: 'LDG PERF', title: 'LANDING PERFORMANCE',
+  badge: 'LANDING', title: 'LANDING PERFORMANCE',
   actions: [
     { label: 'SIMBRIEF', onClick: () => importSimbrief(applyOfp) },
     { label: 'W&B ⇣', title: 'Import LW from W&B', onClick: () => importTransfer(applyTransfer) },
@@ -104,25 +109,28 @@ function render({ r, raw, s, ac }) {
   const du = unitLabel('dist'), wu = unitLabel('wt');
   const root = h('div', { class: 'res' }, h('div', { class: 'stale-banner' }, 'INPUT CHANGED — PRESS COMPUTE'));
   const head = h('div', { class: 'res-head' },
-    h('h2', {}, `${s.icao || '----'} ${s.rwy && s.rwy !== 'CUSTOM' ? 'RWY ' + s.rwy : 'CUSTOM RWY'}`),
+    h('h2', {}, `${s.icao || '----'} ${s.rwy && s.rwy !== 'CUSTOM' ? s.rwy : 'CUSTOM'}`),
     h('span', { class: 'tag' }, ac.name),
     h('span', { class: 'tag' }, raw.mode === 'DISPATCH' ? 'DISPATCH' : 'IN-FLIGHT'),
-    h('span', { class: 'tag' }, `RWYCC ${raw.cond.code} · ${raw.cond.label}${raw.cond.depthMm ? ' ' + raw.cond.depthMm + 'mm' : ''}`));
+    h('span', { class: 'tag' }, `RWYCC ${raw.cond.code} ${raw.cond.label}${raw.cond.depthMm ? ' ' + raw.cond.depthMm + 'MM' : ''}`));
   root.append(head);
   if (r.error) {
     head.append(h('span', { class: 'tag err' }, 'NOT POSSIBLE'));
     root.append(h('ul', { class: 'msgs' }, h('li', { class: 'err' }, r.error)));
     resultsEl.replaceChildren(root); return;
   }
-  head.append(h('span', { class: `tag ${r.ok ? 'ok' : 'err'}` }, r.ok ? 'LANDING OK' : 'LDA INSUFFICIENT'));
+  head.append(h('span', { class: `tag ${r.ok ? 'ok' : 'err'}` }, r.ok ? 'LANDING OK' : 'LDA INSUFFICIENT'), h('span', { class: 'spacer' }));
 
   const isDisp = raw.mode === 'DISPATCH';
   const sel = r.selected;
   const selDist = isDisp ? r.rld : (raw.rev && sel.revF != null ? sel.revF : sel.noRevF);
   const margin = r.lda - selDist;
-  const tile = (k, v, sub, cls = '') => h('div', { class: `tile ${cls}` }, h('div', { class: 'k' }, k), h('div', { class: 'v', html: String(v) }), sub ? h('div', { class: 's' }, sub) : null);
-  root.append(h('div', { class: 'tiles four' },
-    tile('VLS', Math.round(r.vls), `CONF ${r.conf}`),
+  const boeing = isBoeing(ac);
+  head.append(h('button', { class: 'btn small', onclick: () => copyText(toText(r, raw, s, ac, selDist)) }, 'COPY'), h('button', { class: 'btn small', onclick: () => window.print() }, 'PRINT'));
+  const tile = (k, v, sub, cls = '') => h('div', { class: `tile ${cls}` }, h('div', { class: 'k' }, k), h('div', { class: 'v', html: String(v) }), h('div', { class: 's' }, sub || '\u00a0'));
+  root.append(h('div', { class: 'tiles compact' },
+    tile(confLabel(ac), r.conf, r.conf === ac.ldgConfs[0] ? 'NORMAL' : 'REDUCED'),
+    tile(boeing ? 'VREF' : 'VLS', Math.round(boeing ? r.vls : r.vls), boeing ? `VREF${r.conf}` : 'KT'),
     tile('VAPP', Math.round(r.vapp), `${r.dvref ? `ΔVREF +${r.dvref} · ` : ''}CORR +${Math.round(r.corr)}`, 'hl'),
     tile(isDisp ? 'RLD' : 'FACTORED LD', `${D(selDist)}<small>${du}</small>`, isDisp ? `${r.basis} BASIS` : `${sel.label}${raw.rev && sel.revF != null ? ' · REV' : ''}`, r.ok ? 'hl' : 'bad'),
     tile('MARGIN', `${margin >= 0 ? '+' : ''}${D(margin)}<small>${du}</small>`, `LDA ${D(r.lda)} ${du}`, margin < 0 ? 'bad' : ''),
@@ -130,7 +138,6 @@ function render({ r, raw, s, ac }) {
   const msgs = [...r.warnings];
   if (r.failure && r.failure.id !== 'NONE') msgs.unshift(`FAILURE: ${r.failure.label}`);
   if (msgs.length) root.append(h('ul', { class: 'msgs' }, msgs.map(m => h('li', { class: m.startsWith('FAILURE') ? 'info' : 'warn' }, m))));
-  root.append(h('div', { class: 'res-actions' }, h('button', { class: 'btn', onclick: () => copyText(toText(r, raw, s, ac, selDist)) }, 'COPY'), h('button', { class: 'btn', onclick: () => window.print() }, 'PRINT')));
 
   // braking table
   const cell = (v, ok) => h('td', { class: `num ${v == null ? 'muted' : ok ? 'ok' : 'err'}` }, v == null ? 'N/A' : D(v));
@@ -145,14 +152,14 @@ function render({ r, raw, s, ac }) {
   const total = Math.max(r.lda, selDist) * 1.04;
   const unf = isDisp ? r.actualDry : (raw.rev && sel.rev != null ? sel.rev : sel.noRev);
   const markers = [
-    { x: 0, label: 'THR', color: '#e7eef6' },
-    { x: sel.air, label: 'TD', color: '#34d17f' },
-    { x: unf, label: isDisp ? 'DRY ACT' : 'STOP', color: '#3aa0ff', above: false },
-    { x: selDist, label: isDisp ? 'RLD' : 'FACTORED', color: margin < 0 ? '#ff5468' : '#ffb020' },
+    { x: 0, label: 'THR', color: 'var(--text)' },
+    { x: sel.air, label: 'TD', color: 'var(--c-green)' },
+    { x: unf, label: isDisp ? 'DRY ACT' : 'STOP', color: 'var(--c-blue)', above: false },
+    { x: selDist, label: isDisp ? 'RLD' : 'FACTORED', color: margin < 0 ? 'var(--c-red)' : 'var(--c-amber)' },
   ];
-  root.append(h('div', { class: 'card diagram' }, h('h4', {}, 'RUNWAY'), h('div', { class: 'body' }, runwayDiagram({
+  root.append(h('div', { class: 'card' }, h('h4', {}, `RUNWAY (${du})`), h('div', { class: 'body diagram' }, runwayDiagram({
     total, ident: s.rwy && s.rwy !== 'CUSTOM' ? s.rwy : '', centreTo: r.lda,
-    strips: [{ from: 0, to: r.lda, fill: '#2a3644', label: `LDA ${D(r.lda)}` }, ...(selDist > r.lda ? [{ from: r.lda, to: selDist, fill: 'rgba(255,84,104,.25)' }] : [])],
+    strips: [{ from: 0, to: r.lda, fill: 'var(--rwy)', label: `LDA ${D(r.lda)}` }, ...(selDist > r.lda ? [{ from: r.lda, to: selDist, fill: 'rgba(220,50,60,.25)' }] : [])],
     markers,
   }))));
 
@@ -160,7 +167,7 @@ function render({ r, raw, s, ac }) {
   root.append(h('div', { class: 'card' }, h('h4', {}, 'DETAILS'), h('div', { class: 'body kv' },
     kv('LANDING WT', `${Wt(raw.lw)} ${wu}`),
     kv(isDisp ? 'PERF MLW (RWY)' : 'MAX LW (SELECTED)', r.mlwPerf ? `${Wt(r.mlwPerf)} ${wu}` : '—'),
-    kv('VREF (FULL)', `${Math.round(r.vref)} KT`),
+    kv(`VREF ${ac.ldgConfs[0]}`, `${Math.round(r.vref)} KT`),
     kv('VAPP CORR', `+${Math.round(r.corr)} KT${raw.vappInc != null ? ' (MANUAL)' : ''}`),
     kv('WIND', `${hw >= 0 ? 'HW' : 'TW'} ${Math.abs(hw)} / XW ${Math.abs(xw)} KT`),
     kv('MAX XWIND', `${r.xwMax} KT`),
@@ -181,8 +188,8 @@ function toText(r, raw, s, ac, dist) {
   L.push(`FLYPERF LANDING  ${ac.name}  ${raw.mode}  ${new Date().toISOString().slice(0, 16).replace('T', ' ')}Z`);
   L.push(`${s.icao || '----'} RWY ${s.rwy || '--'}  LDA ${D(r.lda)}${unitLabel('dist')}  RWYCC ${raw.cond.code} ${raw.cond.label}`);
   L.push(`WIND ${String(s.windDir).padStart(3, '0')}/${s.windSpd}  OAT ${s.oat}  QNH ${fmtU('press', s.qnh)}`);
-  L.push(`LW ${Wt(raw.lw)}${unitLabel('wt')}  CONF ${r.conf}${r.failure.id !== 'NONE' ? '  FAIL ' + r.failure.label : ''}`);
-  L.push(`VLS ${Math.round(r.vls)}  VAPP ${Math.round(r.vapp)}`);
+  L.push(`LW ${Wt(raw.lw)}${unitLabel('wt')}  ${confLabel(ac)} ${r.conf}${r.failure.id !== 'NONE' ? '  FAIL ' + r.failure.label : ''}`);
+  L.push(`${isBoeing(ac) ? 'VREF' : 'VLS'} ${Math.round(r.vls)}  VAPP ${Math.round(r.vapp)}`);
   L.push(`${raw.mode === 'DISPATCH' ? 'RLD' : 'FLD ' + r.selected.label} ${D(dist)}  MARGIN ${D(r.lda - dist)}`);
   L.push('FOR FLIGHT SIMULATION USE ONLY');
   return L.join('\n');

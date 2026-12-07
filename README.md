@@ -16,8 +16,10 @@ iPad のホーム画面に追加して使う PWA（Progressive Web App）です�
 
 ## 対応機種（近似モデル）
 
-A319ceo / A320ceo / A320neo / A321ceo / A321neo / A330-300 / A350-900
-（SimBrief の機種コード A19N・A332・A339・A35K などは近い機種に割り当て）
+A320neo / A330-300 / A350-1041 / B777-300ER / B787-9
+（SimBrief の機種コード A321・A339・A359・B77L・B788・B78X などは近い機種に割り当て）
+
+ボーイング機は FLAPS / ASSUMED TEMP / DERATE (TO, TO1, TO2) / STAB TRIM / VREF / AUTOBRAKE 1–4・MAX AUTO の表記で表示します。
 
 ## 主な機能
 
@@ -83,4 +85,4 @@ tests/run.mjs            エンジンのテスト
 ## データ・商標
 
 - 空港・滑走路データ：[OurAirports](https://ourairports.com/data/)（Public Domain）
-- Airbus および各機種名は Airbus S.A.S. の商標です。本プロジェクトは Airbus とは無関係の非公式ツールです。
+- Airbus・Boeing および各機種名は各社の商標です。本プロジェクトは各社とは無関係の非公式ツールです。

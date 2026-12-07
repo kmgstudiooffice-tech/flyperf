@@ -55,8 +55,17 @@ export class Store {
 
 // Global settings shared by all modules (each installed PWA keeps its own copy).
 export const settings = new Store('flyperf.settings', {
-  wt: 'kg', dist: 'm', press: 'hPa', simbriefUser: '', keypad: true, aircraft: 'A20N', paxWt: 84,
+  wt: 'kg', dist: 'm', press: 'hPa', simbriefUser: '', keypad: true, aircraft: 'A20N', paxWt: 84, theme: 'day',
 });
+
+// Day / night theme
+function applyTheme() {
+  const night = settings.get('theme') === 'night';
+  document.documentElement.dataset.theme = night ? 'night' : 'day';
+  const m = document.querySelector('meta[name=theme-color]');
+  if (m) m.setAttribute('content', night ? '#0a0f15' : '#1d3149');
+}
+if (typeof document !== 'undefined') { applyTheme(); settings.on(applyTheme); }
 
 // ---------------------------------------------------------------- units
 export const unitLabel = kind => ({ wt: settings.get('wt'), dist: settings.get('dist'), press: settings.get('press') }[kind] || '');

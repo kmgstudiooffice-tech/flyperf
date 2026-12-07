@@ -4,7 +4,14 @@ const NS = 'http://www.w3.org/2000/svg';
 
 export function s(tag, attrs = {}, ...kids) {
   const el = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs)) if (v != null) el.setAttribute(k, v);
+  let style = '';
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null) continue;
+    // CSS variables only work through the style attribute
+    if (typeof v === 'string' && v.startsWith('var(') && ['fill', 'stroke'].includes(k)) style += `${k}:${v};`;
+    else el.setAttribute(k, v);
+  }
+  if (style) el.setAttribute('style', style + (attrs.style || ''));
   for (const c of kids.flat()) if (c != null) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
   return el;
 }
@@ -16,10 +23,10 @@ export function runwayDiagram(opts) {
   const X = d => L + d * scale;
   const g = s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Runway diagram' });
   g.append(s('defs', {}, s('pattern', { id: 'hatch', width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' },
-    s('rect', { width: 6, height: 6, fill: '#1a2430' }), s('line', { x1: 0, y1: 0, x2: 0, y2: 6, stroke: '#4a5a6e', 'stroke-width': 2 }))));
+    s('rect', { width: 6, height: 6, fill: 'var(--panel2)' }), s('line', { x1: 0, y1: 0, x2: 0, y2: 6, stroke: 'var(--line2)', 'stroke-width': 2 }))));
   for (const st of opts.strips || []) {
     g.append(s('rect', { x: X(st.from), y: Y, width: Math.max(0, X(st.to) - X(st.from)), height: RH, fill: st.fill, stroke: st.stroke || 'none', 'stroke-dasharray': st.dash || null, rx: 2 }));
-    if (st.label) g.append(s('text', { x: X(st.from) + 4, y: Y + RH + 14, fill: '#8a9bb0', 'font-size': 10, 'font-weight': 700 }, st.label));
+    if (st.label) g.append(s('text', { x: X(st.from) + 4, y: Y + RH + 14, fill: 'var(--muted)', 'font-size': 10, 'font-weight': 700 }, st.label));
   }
   // centreline
   g.append(s('line', { x1: X(0) + 6, x2: X(opts.centreTo ?? opts.total) - 6, y1: Y + RH / 2, y2: Y + RH / 2, stroke: '#d7dee8', 'stroke-width': 1.2, 'stroke-dasharray': '10 8', opacity: 0.6 }));

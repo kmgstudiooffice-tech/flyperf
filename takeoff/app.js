@@ -4,12 +4,12 @@ import { mountShell, currentAircraft, airportPanel, weatherPanel, wxDefaults, im
 import { computeTakeoff } from '../shared/js/perf-takeoff.js';
 import { makeCond } from '../shared/js/rwycond.js';
 import { loadAirports } from '../shared/js/airports.js';
-import { formatThs } from '../shared/js/aircraft.js';
+import { formatThs, thsLabel, confLabel, isBoeing } from '../shared/js/aircraft.js';
 import { runwayDiagram } from '../shared/js/svg.js';
 
 const store = new Store('flyperf.to', {
   ...wxDefaults(), tora: null, toda: null, asda: null, shift: 0, lineup: '90',
-  tow: null, cg: null, conf: 'OPT', thrust: 'FLEX', packs: 'ON', antiIce: 'OFF',
+  tow: null, cg: null, conf: 'OPT', thrust: 'FLEX', derate: 'TO', packs: 'ON', antiIce: 'OFF',
 });
 
 const lineupAllowance = (ac, lu) => {
@@ -18,36 +18,47 @@ const lineupAllowance = (ac, lu) => {
   return t[lu] || [0, 0];
 };
 
+const ac0 = () => currentAircraft();
 const aircraftPanel = {
-  title: 'AIRCRAFT / CONFIGURATION', id: 'ac',
+  title: 'AIRCRAFT', id: 'ac',
   fields: [
-    { type: 'num', key: 'tow', label: 'TOW', kind: 'wt', min: () => Math.round(currentAircraft().wt.dow * 0.9), max: () => Math.round(currentAircraft().wt.mtow * 1.1), wide: false },
-    { type: 'num', key: 'cg', label: 'TOCG', unit: '%MAC', dec: 1, min: 10, max: 45, optional: true },
-    { type: 'info', key: 'acInfo', label: 'MTOW (STRUCT)', render: () => `${fmtU('wt', currentAircraft().wt.mtow)} <span class="muted">${unitLabel('wt')}</span>` },
-    { type: 'seg', key: 'conf', label: 'CONF', options: [['OPT', 'OPT'], ['1+F', '1+F'], ['2', '2'], ['3', '3']], wide: true },
-    { type: 'seg', key: 'thrust', label: 'THRUST', options: [['FLEX', 'FLEX'], ['TOGA', 'TOGA']] },
-    { type: 'seg', key: 'packs', label: 'AIR COND', options: [['ON', 'ON'], ['OFF', 'OFF']] },
-    { type: 'seg', key: 'antiIce', label: 'ANTI ICE', options: [['OFF', 'OFF'], ['ENG', 'ENG'], ['ENG+WING', 'E+W']], wide: true },
+    { type: 'num', key: 'tow', label: 'TOW', kind: 'wt', min: () => Math.round(ac0().wt.dow * 0.9), max: () => Math.round(ac0().wt.mtow * 1.1) },
+    { type: 'num', key: 'cg', label: 'TOCG %MAC', unit: '%', dec: 1, min: 5, max: 50, optional: true },
+    { type: 'seg', key: 'conf', label: 'CONF', labelFn: () => confLabel(ac0()), options: () => [['OPT', 'OPT'], ...ac0().toConfs.map(c => [c, c])], wide: true },
+    { type: 'seg', key: 'thrust', label: 'THRUST', labelFn: () => (isBoeing(ac0()) ? 'ASSUMED TEMP' : 'THRUST'), options: () => (isBoeing(ac0()) ? [['FLEX', 'ATM'], ['TOGA', 'OFF']] : [['FLEX', 'FLEX'], ['TOGA', 'TOGA']]) },
+    { type: 'seg', key: 'derate', label: 'DERATE', options: () => (ac0().derates || []).map(d => [d.id, d.id]), show: () => !!ac0().derates },
+    { type: 'seg', key: 'packs', label: 'PACKS', options: [['ON', 'ON'], ['OFF', 'OFF']] },
+    { type: 'seg', key: 'antiIce', label: 'ANTI ICE', options: [['OFF', 'OFF'], ['ENG', 'ENG'], ['ENG+WING', 'ENG+WING']], wide: true },
+    { type: 'info', key: 'acInfo', label: 'MTOW', render: () => `${fmtU('wt', ac0().wt.mtow)} <span class="muted">${unitLabel('wt')}</span>` },
   ],
 };
 
 const resultsEl = $('#results');
+const EMPTY = '<div class="results-empty"><div><div class="big">✈︎</div>ENTER DATA AND PRESS COMPUTE</div></div>';
 let last = null;
 
 const form = new Form($('#form'), store, [airportPanel('to'), weatherPanel(), aircraftPanel], {
   onChange: () => { if (last) resultsEl.querySelector('.res')?.classList.add('stale'); },
 });
 
+function fixOptions() {
+  const ac = ac0();
+  if (store.get('conf') !== 'OPT' && !ac.to[store.get('conf')]) store.set('conf', 'OPT');
+  if (ac.derates && !ac.derates.some(d => d.id === store.get('derate'))) store.set('derate', 'TO');
+}
+fixOptions();
+
 mountShell({
-  badge: 'TO PERF', title: 'TAKEOFF PERFORMANCE',
+  badge: 'TAKEOFF', title: 'TAKEOFF PERFORMANCE',
   actions: [
     { label: 'SIMBRIEF', onClick: () => importSimbrief(applyOfp) },
     { label: 'W&B ⇣', title: 'Import TOW/CG from W&B', onClick: () => importTransfer(applyTransfer) },
   ],
-  onAircraft: () => { form.refresh(); form.changed(['aircraft']); },
+  onAircraft: () => { fixOptions(); form.refresh(); form.changed(['aircraft']); },
 });
 
 function applyOfp(o) {
+  fixOptions();
   const p = {};
   if (o.tow) p.tow = o.tow;
   form.patch(p);
@@ -58,7 +69,7 @@ function applyOfp(o) {
 }
 
 function applyTransfer(d) {
-  if (d.ac && d.ac !== settings.get('aircraft')) settings.set('aircraft', d.ac);
+  if (d.ac && d.ac !== settings.get('aircraft')) { settings.set('aircraft', d.ac); fixOptions(); }
   const p = {};
   if (d.tow) p.tow = d.tow;
   if (d.towCg != null) p.cg = Math.round(d.towCg * 10) / 10;
@@ -68,8 +79,8 @@ function applyTransfer(d) {
 
 $('#btn-clear').addEventListener('click', () => {
   if (!confirm('CLEAR ALL TAKEOFF INPUTS?')) return;
-  store.reset(); last = null;
-  resultsEl.innerHTML = '<div class="results-empty"><div><div class="big">✈︎</div>ENTER DATA AND PRESS COMPUTE</div></div>';
+  store.reset(); fixOptions(); last = null;
+  resultsEl.innerHTML = EMPTY;
 });
 
 $('#btn-compute').addEventListener('click', compute);
@@ -94,7 +105,7 @@ function compute() {
     lineupTod: luTod, lineupAsd: luAsd,
     windDir: s.windDir || 0, windSpd: s.windSpd || 0, rwyHdg: s.hdg || 0, oat: s.oat,
     cond: makeCond(s.rwyCond, s.depth, s.oat),
-    packs: s.packs === 'ON', antiIce: s.antiIce, thrust: s.thrust, conf: s.conf, cg: s.cg,
+    packs: s.packs === 'ON', antiIce: s.antiIce, thrust: s.thrust, derate: s.derate, conf: s.conf, cg: s.cg,
   };
   const btn = $('#btn-compute');
   btn.disabled = true; btn.textContent = 'COMPUTING…';
@@ -114,98 +125,94 @@ const W = v => fmtU('wt', v);
 
 function render({ r, raw, s, ac }) {
   const du = unitLabel('dist'), wu = unitLabel('wt');
-  const rwyName = `${s.icao || '----'} ${s.rwy && s.rwy !== 'CUSTOM' ? 'RWY ' + s.rwy : 'CUSTOM RWY'}${s.shift ? ` (−${D(s.shift)} ${du})` : ''}`;
+  const boeing = isBoeing(ac);
+  const rwyName = `${s.icao || '----'} ${s.rwy && s.rwy !== 'CUSTOM' ? s.rwy : 'CUSTOM'}${s.shift ? ` −${D(s.shift)}${du}` : ''}`;
   const root = h('div', { class: 'res' }, h('div', { class: 'stale-banner' }, 'INPUT CHANGED — PRESS COMPUTE'));
   const head = h('div', { class: 'res-head' }, h('h2', {}, rwyName),
     h('span', { class: 'tag' }, ac.name),
-    h('span', { class: 'tag' }, `RWYCC ${raw.cond.code} · ${raw.cond.label}${raw.cond.depthMm ? ' ' + raw.cond.depthMm + 'mm' : ''}`));
+    h('span', { class: 'tag' }, `RWYCC ${raw.cond.code} ${raw.cond.label}${raw.cond.depthMm ? ' ' + raw.cond.depthMm + 'MM' : ''}`));
   root.append(head);
 
   if (r.error) {
     head.append(h('span', { class: 'tag err' }, 'NOT POSSIBLE'));
     root.append(h('ul', { class: 'msgs' }, h('li', { class: 'err' }, r.error), ...(r.warnings || []).map(w => h('li', { class: 'warn' }, w))));
-    if (r.mtowPerConf) root.append(mtowCard(r.mtowPerConf, wu));
+    if (r.mtowPerConf) root.append(mtowCard(r.mtowPerConf, wu, ac));
     resultsEl.replaceChildren(root);
     return;
   }
-  head.append(h('span', { class: 'tag ok' }, 'TAKEOFF OK'));
+  head.append(h('span', { class: 'tag ok' }, 'TAKEOFF OK'), h('span', { class: 'spacer' }),
+    h('button', { class: 'btn small', onclick: () => copyText(toText(r, raw, s, ac)) }, 'COPY'),
+    h('button', { class: 'btn small', onclick: () => window.print() }, 'PRINT'));
 
-  const tile = (k, v, sub, cls = '') => h('div', { class: `tile ${cls}` }, h('div', { class: 'k' }, k), h('div', { class: 'v', html: v }), sub ? h('div', { class: 's' }, sub) : null);
+  const cell = (k, v, sub, cls = '') => h('div', { class: `tile ${cls}` }, h('div', { class: 'k' }, k), h('div', { class: 'v', html: String(v) }), h('div', { class: 's' }, sub || '\u00a0'));
+  const flex = r.thrust === 'FLEX';
+  const thrustCell = boeing
+    ? cell(flex ? 'SEL TEMP' : 'THRUST', flex ? `${r.flex}<small>°C</small>` : r.derate, flex ? `${r.derate} · MAX ${Math.round(r.tmaxFlex)}°C` : 'NO ATM', 'hl')
+    : cell(flex ? 'FLEX' : 'THRUST', flex ? `${r.flex}<small>°C</small>` : 'TOGA', flex ? `MAX ${Math.round(r.tmaxFlex)}°C` : 'FULL RATED', 'hl');
   root.append(h('div', { class: 'tiles' },
-    tile(r.thrust === 'FLEX' ? 'FLEX TEMP' : 'THRUST', r.thrust === 'FLEX' ? `${r.flex}<small>°C</small>` : 'TOGA', r.thrust === 'FLEX' ? `TOGA IF > ${Math.round(r.tmaxFlex)}°C` : 'FULL RATED', 'hl'),
-    tile('CONF', r.conf, s.conf === 'OPT' ? 'OPTIMUM' : 'SELECTED', 'hl'),
-    tile('THS', r.ths != null ? formatThs(r.ths).replace(' ', '&nbsp;') : '—', r.ths != null ? `TOCG ${fmt(raw.cg, 1)}%` : 'ENTER TOCG'),
-    tile('V1', r.v1, 'KT', 'hl'),
-    tile('VR', r.vr, 'KT', 'hl'),
-    tile('V2', r.v2, 'KT', 'hl'),
+    cell(confLabel(ac), r.conf, s.conf === 'OPT' ? 'OPTIMUM' : 'SELECTED', 'hl'),
+    thrustCell,
+    cell('V1', r.v1, 'KT', 'hl'),
+    cell('VR', r.vr, 'KT', 'hl'),
+    cell('V2', r.v2, 'KT', 'hl'),
+    cell(thsLabel(ac), r.ths != null ? formatThs(ac, r.ths) : '—', r.ths != null ? `CG ${fmt(raw.cg, 1)}%` : 'ENTER TOCG'),
   ));
 
-  const msgs = [...r.warnings];
-  if (msgs.length) root.append(h('ul', { class: 'msgs' }, msgs.map(m => h('li', { class: 'warn' }, m))));
+  if (r.warnings.length) root.append(h('ul', { class: 'msgs' }, r.warnings.map(m => h('li', { class: 'warn' }, m))));
 
-  root.append(h('div', { class: 'res-actions' },
-    h('button', { class: 'btn', onclick: () => copyText(toText(r, raw, s, ac)) }, 'COPY TO DATA'),
-    h('button', { class: 'btn', onclick: () => window.print() }, 'PRINT'),
-  ));
-
-  // distances
+  // distances + runway diagram
   const row = (name, req, avail) => {
     const m = avail - req;
     const pct = Math.min(100, req / avail * 100);
     const cls = m < 0 ? 'err' : m < 100 ? 'warn' : '';
     return h('tr', {}, h('td', {}, name), h('td', { class: 'num' }, D(req)), h('td', { class: 'num' }, D(avail)),
       h('td', { class: `num ${m < 0 ? 'err' : 'ok'}` }, (m >= 0 ? '+' : '') + D(m)),
-      h('td', { style: { width: '30%' } }, h('div', { class: `bar ${cls}` }, h('i', { style: { width: pct + '%' } }))));
+      h('td', { style: { width: '26%' } }, h('div', { class: `bar ${cls}` }, h('i', { style: { width: pct + '%' } }))));
   };
-  root.append(h('div', { class: 'card' }, h('h4', {}, `DISTANCES (${du})`, h('span', { class: 'muted' }, `LINE-UP −${D(raw.lineupTod)}/${D(raw.lineupAsd)}`)),
-    h('div', { class: 'body' }, h('table', { class: 't' },
-      h('tr', {}, h('th', {}, ''), h('th', { class: 'num' }, 'REQUIRED'), h('th', { class: 'num' }, 'AVAILABLE'), h('th', { class: 'num' }, 'MARGIN'), h('th', {}, '')),
-      row('TOR', r.tor, r.tora), row('TOD', r.tod, r.toda), row('ASD', r.asd, r.asda)))));
-
-  // runway diagram (positions from the start of the runway)
   const lu = raw.lineupTod;
   const total = Math.max(raw.toda, raw.asda) + lu + (s.shift || 0);
   const off = (s.shift || 0) + lu;
   const strips = [];
-  if (s.shift) strips.push({ from: 0, to: s.shift, fill: '#141c25', label: 'INTX' });
-  strips.push({ from: s.shift || 0, to: raw.tora + (s.shift || 0) + lu, fill: '#2a3644' });
+  if (s.shift) strips.push({ from: 0, to: s.shift, fill: 'var(--line2)', label: 'INTX' });
+  strips.push({ from: s.shift || 0, to: raw.tora + (s.shift || 0) + lu, fill: 'var(--rwy)' });
   if (raw.asda > raw.tora) strips.push({ from: raw.tora + off, to: raw.asda + off, fill: 'url(#hatch)', label: 'SWY' });
-  if (raw.toda > raw.tora) strips.push({ from: raw.tora + off, to: raw.toda + off, fill: 'none', stroke: '#5d6f84', dash: '4 3', label: raw.asda > raw.tora ? null : 'CWY' });
+  if (raw.toda > raw.tora) strips.push({ from: raw.tora + off, to: raw.toda + off, fill: 'none', stroke: 'var(--muted)', dash: '4 3', label: raw.asda > raw.tora ? null : 'CWY' });
   const diag = runwayDiagram({
     total, strips, centreTo: raw.tora + off, ident: s.rwy && s.rwy !== 'CUSTOM' ? s.rwy : '',
     markers: [
-      { x: off + r.xV1Aeo, label: `V1\u00a0${r.v1}`, color: '#3aa0ff' },
-      { x: off + r.lofAeo, label: 'LOF', color: '#34d17f' },
-      { x: off + r.tod, label: '35FT/OEI', color: '#ffb020' },
-      { x: off + r.asd, label: 'STOP', color: '#ff5468', above: false },
+      { x: off + r.xV1Aeo, label: `V1\u00a0${r.v1}`, color: 'var(--c-blue)' },
+      { x: off + r.lofAeo, label: 'LOF', color: 'var(--c-green)' },
+      { x: off + r.tod, label: '35FT OEI', color: 'var(--c-amber)' },
+      { x: off + r.asd, label: 'STOP', color: 'var(--c-red)', above: false },
     ],
   });
-  root.append(h('div', { class: 'card diagram' }, h('h4', {}, 'RUNWAY'), h('div', { class: 'body' }, diag)));
+  root.append(h('div', { class: 'card' }, h('h4', {}, `RUNWAY / DISTANCES (${du})`, h('span', { class: 'muted' }, `LINE-UP ${D(raw.lineupTod)}/${D(raw.lineupAsd)}`)),
+    h('div', { class: 'body' }, h('table', { class: 't' },
+      h('tr', {}, h('th', {}, ''), h('th', { class: 'num' }, 'REQUIRED'), h('th', { class: 'num' }, 'AVAILABLE'), h('th', { class: 'num' }, 'MARGIN'), h('th', {}, '')),
+      row('TOR', r.tor, r.tora), row('TOD', r.tod, r.toda), row('ASD', r.asd, r.asda))),
+    h('div', { class: 'body diagram' }, diag)));
 
-  // details
   const hw = Math.round(r.headwind), xw = Math.round(r.crosswind);
   root.append(h('div', { class: 'card' }, h('h4', {}, 'DETAILS'), h('div', { class: 'body kv' },
     kv('TOW', `${W(raw.tow)} ${wu}`),
-    kv('PERF MTOW', `${W(r.mtow.w)} ${wu} (${r.mtow.limit})`),
+    kv('PERF LIMIT TOW', `${W(r.mtow.w)} ${wu} ${r.mtow.limit}`),
     kv('WIND', `${hw >= 0 ? 'HW' : 'TW'} ${Math.abs(hw)} / XW ${Math.abs(xw)} KT`),
     kv('MAX XWIND', `${r.xwMax} KT`),
     kv('PRESS ALT', `${Math.round(r.pa)} FT`),
-    kv('TREF / TMAX FLEX', `${Math.round(r.tref)} / ${Math.round(r.tmaxFlex)} °C`),
+    kv(boeing ? 'TREF / MAX ATM' : 'TREF / TMAX FLEX', `${Math.round(r.tref)} / ${Math.round(r.tmaxFlex)} °C`),
     kv('2ND SEG GRAD', `${(r.grad2 * 100).toFixed(1)} %`),
     kv('VMCG / VMCA', `${Math.round(r.vmcg)} / ${Math.round(r.vmca)} KT`),
-    kv('VS1G', `${Math.round(r.vs1g)} KT`),
     kv('LIFT-OFF GS', `${Math.round(r.gsLof)} KT`),
-    kv('BLEEDS', `PACKS ${raw.packs ? 'ON' : 'OFF'} · A/I ${raw.antiIce}`),
-    kv('OAT / QNH', `${raw.oat}°C / ${fmtU('press', raw.qnh)} ${unitLabel('press')}`),
+    kv('PACKS / A-ICE', `${raw.packs ? 'ON' : 'OFF'} / ${raw.antiIce}`),
   )));
 
   if (r.perConf && r.perConf.length > 1) {
-    root.append(h('div', { class: 'card' }, h('h4', {}, 'CONFIGURATION COMPARISON'), h('div', { class: 'body' }, h('table', { class: 't' },
-      h('tr', {}, h('th', {}, 'CONF'), h('th', {}, 'THRUST'), h('th', { class: 'num' }, 'V1'), h('th', { class: 'num' }, 'VR'), h('th', { class: 'num' }, 'V2'), h('th', { class: 'num' }, `MTOW ${wu}`), h('th', {}, 'LIMIT')),
+    root.append(h('div', { class: 'card' }, h('h4', {}, `${confLabel(ac)} COMPARISON`), h('div', { class: 'body' }, h('table', { class: 't' },
+      h('tr', {}, h('th', {}, confLabel(ac)), h('th', {}, 'THRUST'), h('th', { class: 'num' }, 'V1'), h('th', { class: 'num' }, 'VR'), h('th', { class: 'num' }, 'V2'), h('th', { class: 'num' }, `LIMIT TOW`), h('th', {}, '')),
       r.perConf.map(c => h('tr', { class: c.conf === r.conf ? 'sel' : '' },
-        h('td', {}, c.conf), h('td', {}, c.ok ? (c.flex ? `FLEX ${c.flex}` : 'TOGA') : h('span', { class: 'err' }, 'N/A')),
+        h('td', {}, c.conf), h('td', {}, c.ok ? (c.flex ? `${boeing ? 'ATM' : 'FLEX'} ${c.flex}` : (boeing ? r.derate : 'TOGA')) : h('span', { class: 'err' }, 'N/A')),
         h('td', { class: 'num' }, c.ok ? c.v1 : '—'), h('td', { class: 'num' }, c.ok ? c.vr : '—'), h('td', { class: 'num' }, c.ok ? c.v2 : '—'),
-        h('td', { class: 'num' }, W(r.mtowPerConf[c.conf].w)), h('td', {}, r.mtowPerConf[c.conf].limit)))))));
+        h('td', { class: 'num' }, W(r.mtowPerConf[c.conf].w)), h('td', { class: 'muted' }, r.mtowPerConf[c.conf].limit)))))));
   }
   resultsEl.replaceChildren(root);
   resultsEl.scrollTop = 0;
@@ -214,9 +221,9 @@ function render({ r, raw, s, ac }) {
 
 function kv(k, v) { return h('div', {}, h('span', {}, k), h('b', {}, v)); }
 
-function mtowCard(m, wu) {
+function mtowCard(m, wu, ac) {
   return h('div', { class: 'card' }, h('h4', {}, 'PERFORMANCE-LIMITED TOW'), h('div', { class: 'body' }, h('table', { class: 't' },
-    h('tr', {}, h('th', {}, 'CONF'), h('th', { class: 'num' }, `MAX TOW ${wu}`), h('th', {}, 'LIMIT')),
+    h('tr', {}, h('th', {}, confLabel(ac)), h('th', { class: 'num' }, `MAX TOW ${wu}`), h('th', {}, 'LIMIT')),
     Object.entries(m).map(([c, v]) => h('tr', {}, h('td', {}, c), h('td', { class: 'num' }, v.w ? W(v.w) : '—'), h('td', {}, v.limit))))));
 }
 
@@ -225,8 +232,10 @@ function toText(r, raw, s, ac) {
   L.push(`FLYPERF TAKEOFF  ${ac.name}  ${new Date().toISOString().slice(0, 16).replace('T', ' ')}Z`);
   L.push(`${s.icao || '----'} RWY ${s.rwy || '--'}  TORA ${D(raw.tora)}${unitLabel('dist')}  RWYCC ${raw.cond.code} ${raw.cond.label}`);
   L.push(`WIND ${String(s.windDir).padStart(3, '0')}/${s.windSpd}  OAT ${s.oat}  QNH ${fmtU('press', s.qnh)}`);
-  L.push(`TOW ${W(raw.tow)}${unitLabel('wt')}  CONF ${r.conf}  ${r.thrust === 'FLEX' ? 'FLEX ' + r.flex : 'TOGA'}`);
-  L.push(`V1 ${r.v1}  VR ${r.vr}  V2 ${r.v2}  THS ${r.ths != null ? formatThs(r.ths) : '--'}`);
+  const boeing = isBoeing(ac);
+  const thr = boeing ? `${r.derate}${r.thrust === 'FLEX' ? ' SEL TEMP ' + r.flex : ''}` : (r.thrust === 'FLEX' ? 'FLEX ' + r.flex : 'TOGA');
+  L.push(`TOW ${W(raw.tow)}${unitLabel('wt')}  ${confLabel(ac)} ${r.conf}  ${thr}`);
+  L.push(`V1 ${r.v1}  VR ${r.vr}  V2 ${r.v2}  ${thsLabel(ac)} ${r.ths != null ? formatThs(ac, r.ths) : '--'}`);
   L.push(`TOD ${D(r.tod)}/${D(r.toda)}  ASD ${D(r.asd)}/${D(r.asda)}`);
   L.push('FOR FLIGHT SIMULATION USE ONLY');
   return L.join('\n');

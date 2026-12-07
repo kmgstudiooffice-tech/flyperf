@@ -4,7 +4,7 @@
 
 import { G, RHO0, KT, FT, clamp, isaTemp, pressureAltitude, delta, sigma, windComponents, factoredWind } from './atmos.js';
 import { brakingMu, contaminantDecel, maxCrosswind } from './rwycond.js';
-import { TAKEOFF_CONFS, thsFromCg } from './aircraft.js';
+import { thsFromCg } from './aircraft.js';
 
 const DT = 0.1;
 const MU_ROLL = 0.015;
@@ -32,13 +32,13 @@ function thrustAt(tStatic, vTasKt) {
 }
 
 export function speedsFor(ac, W, conf, tStaticSl) {
-  const clmax = ac.clmax[conf];
+  const clmax = ac.to[conf].cl;
   const vs = Math.sqrt(2 * W * G / (RHO0 * ac.S * clmax)) / KT;
   const thrRatio = Math.sqrt(Math.max(0.5, tStaticSl / (ac.thrust * 1000)));
   const vmcg = ac.vmcg * thrRatio;
   const vmca = ac.vmca * thrRatio;
   const v2 = Math.max(1.13 * vs, 1.10 * vmca);
-  const vr = Math.max(v2 - ac.vrDelta[conf], 1.05 * vmca, 1.02 * vmcg);
+  const vr = Math.max(v2 - ac.to[conf].vrd, 1.05 * vmca, 1.02 * vmcg);
   return { vs, vmcg, vmca, v2, vr };
 }
 
@@ -59,9 +59,9 @@ function accelerate(e, W, vg0, vaTarget, nEng) {
   const m = W;
   const hw = e.hwEff * KT;
   let vg = vg0, x = 0, t = 0;
-  const clg = ac.clGround[conf];
+  const clg = ac.to[conf].clg;
   // ground effect: reduced induced drag in ground roll
-  const cd = 0.8 * ac.cd0[conf] + ac.cdGear + 0.5 * ac.k * clg * clg + (nEng < ac.nEng ? ac.cdOei : 0);
+  const cd = 0.8 * ac.to[conf].cd0 + ac.cdGear + 0.5 * ac.k * clg * clg + (nEng < ac.nEng ? ac.cdOei : 0);
   let guard = 0;
   while (vg + hw < vaTarget && guard++ < 4000) {
     const va = Math.max(0, vg + hw);
@@ -82,7 +82,7 @@ function decelerate(e, W, vg0, useRev) {
   const { ac, rho } = e;
   const hw = e.hwEff * KT;
   let vg = vg0, x = 0;
-  const cd = ac.cd0['1+F'] + ac.cdGear + 0.07; // ground spoilers
+  const cd = ac.to[ac.toConfs[0]].cd0 + ac.cdGear + 0.07; // ground spoilers
   const idle = 0.05 * ac.thrust * 1000;
   let guard = 0;
   while (vg > 0.5 && guard++ < 6000) {
@@ -103,7 +103,7 @@ function climbGradient(e, W, vEas, nEng, gearDown) {
   const { ac, conf } = e;
   const q = 0.5 * RHO0 * (vEas * KT) ** 2;
   const cl = W * G / (q * ac.S);
-  const cd = ac.cd0[conf] + ac.k * cl * cl + (gearDown ? ac.cdGear : 0) + (nEng < ac.nEng ? ac.cdOei : 0);
+  const cd = ac.to[conf].cd0 + ac.k * cl * cl + (gearDown ? ac.cdGear : 0) + (nEng < ac.nEng ? ac.cdOei : 0);
   const vTas = vEas / Math.sqrt(e.sig);
   const T = nEng * thrustAt(e.tStatic, vTas);
   return (T - q * ac.S * cd) / (W * G);
@@ -198,8 +198,11 @@ export function analyze(ac, inp, W, conf, temp) {
 
 function cleanInput(ac, raw) {
   const wc = windComponents(raw.windDir || 0, raw.windSpd || 0, raw.rwyHdg || 0);
+  const der = ac.derates ? ac.derates.find(d => d.id === raw.derate) || ac.derates[0] : null;
   return {
     ...raw,
+    derate: der ? der.id : null,
+    thrustFactor: der ? der.f : 1,
     headwind: raw.headwind ?? wc.head,
     crosswind: raw.crosswind ?? wc.cross,
   };
@@ -239,9 +242,9 @@ export function computeTakeoff(ac, raw) {
   if (inp.oat > tmaxFlex) warnings.push('OAT ABOVE TMAX FLEX — OUT OF ENVELOPE');
 
   const flexAllowed = inp.thrust === 'FLEX' && !cond.contaminated;
-  if (inp.thrust === 'FLEX' && cond.contaminated) warnings.push('FLEX NOT ALLOWED ON CONTAMINATED RWY — TOGA');
+  if (inp.thrust === 'FLEX' && cond.contaminated) warnings.push(ac.derates ? 'ASSUMED TEMP NOT ALLOWED ON CONTAMINATED RWY' : 'FLEX NOT ALLOWED ON CONTAMINATED RWY — TOGA');
 
-  const confs = inp.conf === 'OPT' ? TAKEOFF_CONFS : [inp.conf];
+  const confs = inp.conf === 'OPT' || !ac.to[inp.conf] ? ac.toConfs : [inp.conf];
   const results = [];
   for (const conf of confs) {
     const toga = analyze(ac, inp, W, conf, inp.oat);
@@ -294,6 +297,7 @@ export function computeTakeoff(ac, raw) {
     ok: true,
     conf: pick.conf,
     thrust: pick.flex ? 'FLEX' : 'TOGA',
+    derate: inp.derate,
     flex: pick.flex ? pick.flex.temp : null,
     v1: r.v1, vr: r.vr, v2: r.v2,
     vmcg: r.vmcg, vmca: r.vmca, vs1g: r.vs1g,

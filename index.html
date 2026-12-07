@@ -3,76 +3,74 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0c1117">
+  <meta name="theme-color" content="#1d3149">
   <meta name="apple-mobile-web-app-title" content="FlyPerf">
   <title>FlyPerf — Flight Simulator EFB Performance Suite</title>
   <link rel="apple-touch-icon" href="./shared/icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="./shared/icons/icon-192.png">
   <link rel="stylesheet" href="./shared/css/efb.css">
   <style>
-    body { overflow-y: auto; -webkit-user-select: text; user-select: text; }
-    .wrap { max-width: 1080px; margin: 0 auto; padding: calc(var(--sat) + 28px) 24px calc(var(--sab) + 40px); }
-    h1 { font-size: 30px; margin: 0 0 4px; letter-spacing: .02em; }
-    h1 b { color: #3aa0ff; }
-    .lead { color: var(--muted); margin: 0 0 26px; line-height: 1.7; }
-    .apps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    body { overflow-y: auto; -webkit-user-select: text; user-select: text; background: var(--bg); }
+    .top { background: var(--bar); color: #fff; padding: calc(var(--sat) + 14px) 24px 14px; }
+    .top .in { max-width: 1080px; margin: 0 auto; display: flex; align-items: baseline; gap: 14px; }
+    .top h1 { font-size: 22px; margin: 0; letter-spacing: .04em; }
+    .top span { opacity: .7; font-size: 13px; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 22px 24px calc(var(--sab) + 40px); }
+    .lead { color: var(--muted); margin: 0 0 20px; line-height: 1.7; font-size: 14px; }
+    .apps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
     @media (max-width: 820px) { .apps { grid-template-columns: 1fr; } }
-    a.app { display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; border-top: 4px solid var(--c); }
-    a.app:active { filter: brightness(1.2); }
-    a.app img { width: 72px; height: 72px; border-radius: 16px; }
-    a.app h2 { margin: 0; font-size: 20px; color: var(--c); letter-spacing: .04em; }
-    a.app p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
-    a.app ul { margin: 0; padding-left: 18px; color: #c4d1de; font-size: 13px; line-height: 1.7; }
-    .open { margin-top: auto; align-self: flex-start; background: var(--c); color: #04121f; font-weight: 800; padding: 9px 14px; border-radius: 9px; font-size: 13px; letter-spacing: .06em; }
-    section.howto { margin-top: 30px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px 22px; }
-    section.howto h3 { margin: 0 0 10px; color: #3aa0ff; letter-spacing: .08em; font-size: 14px; }
-    section.howto ol, section.howto ul { line-height: 1.9; color: #c4d1de; font-size: 14px; padding-left: 20px; margin: 0 0 8px; }
-    .disc { margin-top: 22px; color: #c49340; font-size: 13px; line-height: 1.7; border: 1px solid #5b4515; background: #1f190e; border-radius: 12px; padding: 12px 16px; }
-    code { background: #0e151d; padding: 1px 6px; border-radius: 5px; font-family: var(--mono); }
+    a.app { display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px; }
+    a.app:active { background: var(--panel2); }
+    a.app .hd { display: flex; align-items: center; gap: 12px; }
+    a.app img { width: 56px; height: 56px; border-radius: 12px; }
+    a.app h2 { margin: 0; font-size: 17px; letter-spacing: .05em; color: var(--text); }
+    a.app h2 small { display: block; font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: 0; margin-top: 2px; }
+    a.app ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.7; }
+    .open { margin-top: auto; align-self: stretch; text-align: center; background: var(--accent); color: #fff; font-weight: 700; padding: 10px 14px; border-radius: 4px; font-size: 13px; letter-spacing: .06em; }
+    section.howto { margin-top: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0 0 6px; }
+    section.howto h3 { margin: 0 0 10px; padding: 9px 18px; background: var(--panel2); border-bottom: 1px solid var(--line); color: var(--muted); letter-spacing: .08em; font-size: 12px; }
+    section.howto h3 + * { margin-top: 0; }
+    section.howto ol, section.howto ul { line-height: 1.9; font-size: 14px; padding: 0 22px 0 38px; margin: 0 0 12px; }
+    .disc { margin-top: 18px; color: var(--muted); font-size: 12px; line-height: 1.7; border-left: 3px solid var(--warn); background: var(--warn-bg); padding: 10px 14px; }
+    code { background: var(--panel2); padding: 1px 6px; border-radius: 3px; font-family: var(--mono); }
   </style>
 </head>
 <body>
+  <div class="top"><div class="in"><h1>FlyPerf</h1><span>EFB PERFORMANCE SUITE</span></div></div>
   <div class="wrap">
-    <h1>Fly<b>Perf</b></h1>
     <p class="lead">フライトシミュレーター向け EFB パフォーマンス計算スイート。<br>
       テイクオフ・ランディング・ウェイト＆バランスをそれぞれ独立したアプリとして、iPad のホーム画面に追加して使えます（オフライン動作）。</p>
 
     <div class="apps">
-      <a class="app" href="./takeoff/" style="--c:#3aa0ff">
-        <img src="./takeoff/icons/icon-192.png" alt="">
-        <h2>TO PERF</h2>
-        <p>離陸性能計算</p>
+      <a class="app" href="./takeoff/">
+        <div class="hd"><img src="./takeoff/icons/icon-192.png" alt=""><h2>TO PERF<small>離陸性能計算</small></h2></div>
         <ul>
-          <li>V1 / VR / V2・FLEX 温度・最適 CONF</li>
+          <li>V1 / VR / V2・FLEX / ASSUMED TEMP・最適 CONF / FLAPS</li>
           <li>TORA / TODA / ASDA と必要距離・マージン</li>
           <li>WET / 汚染滑走路（RWYCC）・インターセクション</li>
-          <li>性能制限 MTOW・THS トリム</li>
+          <li>性能制限 MTOW・THS / STAB TRIM・ボーイング DERATE</li>
         </ul>
-        <span class="open">OPEN ›</span>
+        <span class="open">OPEN</span>
       </a>
-      <a class="app" href="./landing/" style="--c:#2fd0b0">
-        <img src="./landing/icons/icon-192.png" alt="">
-        <h2>LDG PERF</h2>
-        <p>着陸性能計算</p>
+      <a class="app" href="./landing/">
+        <div class="hd"><img src="./landing/icons/icon-192.png" alt=""><h2>LDG PERF<small>着陸性能計算</small></h2></div>
         <ul>
-          <li>VLS / VAPP（風補正・着氷・自動着陸）</li>
+          <li>VLS / VREF / VAPP（風補正・着氷・自動着陸）</li>
           <li>DISPATCH（RLD）/ IN-FLIGHT（LD × 1.15）</li>
           <li>オートブレーキ・リバース別の着陸距離表</li>
           <li>故障時（HYD / FLAPS / A-SKID 等）の補正</li>
         </ul>
-        <span class="open">OPEN ›</span>
+        <span class="open">OPEN</span>
       </a>
-      <a class="app" href="./wb/" style="--c:#f2a33a">
-        <img src="./wb/icons/icon-192.png" alt="">
-        <h2>W&amp;B</h2>
-        <p>重量重心・ロードシート</p>
+      <a class="app" href="./wb/">
+        <div class="hd"><img src="./wb/icons/icon-192.png" alt=""><h2>W&amp;B<small>重量重心・ロードシート</small></h2></div>
         <ul>
           <li>ゾーン別旅客・貨物室別搭載</li>
           <li>ZFW / TOW / LAW と %MAC・CG エンベロープ図</li>
-          <li>アンダーロード・THS トリム</li>
+          <li>アンダーロード・THS / STAB TRIM</li>
           <li>ロードシート出力・TO/LDG PERF へ転送</li>
         </ul>
-        <span class="open">OPEN ›</span>
+        <span class="open">OPEN</span>
       </a>
     </div>
 
@@ -89,12 +87,13 @@
         <li><b>W&amp;B → PERF 連携</b>: ホーム画面アプリはそれぞれ保存領域が分かれるため、W&amp;B の「SEND TO PERF」でクリップボードにコードをコピーし、TO PERF / LDG PERF の「W&amp;B ⇣」で取り込みます。</li>
         <li><b>METAR</b>: FETCH でオンライン取得（失敗時は貼り付けて DECODE）。風・気温・QNH が自動入力されます。</li>
         <li><b>★ SAVE RWY</b>: インターセクション離陸やデータベースにない滑走路をユーザー滑走路として保存できます。</li>
-        <li>機種: A319 / A320ceo / A320neo / A321ceo / A321neo / A330-300 / A350-900（近似モデル）</li>
+        <li>機種: A320neo / A330-300 / A350-1041 / B777-300ER / B787-9（近似モデル）</li>
+        <li><b>表示</b>: 各アプリ上部の半円アイコンのボタン（または ⚙ 設定の DISPLAY）で DAY / NIGHT 表示を切り替えられます。</li>
       </ul>
     </section>
 
     <p class="disc">⚠ FOR FLIGHT SIMULATION USE ONLY. 本アプリはフライトシミュレーター専用です。計算は公開情報をもとにした簡易物理モデルによる近似値であり、メーカーの認定データではありません。実機の運航には絶対に使用しないでください。<br>
-      空港・滑走路データ: OurAirports (Public Domain)。Airbus は Airbus S.A.S. の商標で、本アプリは同社とは無関係です。</p>
+      空港・滑走路データ: OurAirports (Public Domain)。Airbus / Boeing は各社の商標で、本アプリは各社とは無関係です。</p>
   </div>
 </body>
 </html>
