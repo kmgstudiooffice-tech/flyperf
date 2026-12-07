@@ -9,7 +9,7 @@ import { loadSimbrief, autoSimbrief, syncCode, importCode, getFlight, onFlight, 
 import { CONTAMINANTS, rwycc, RWYCC_TEXT, contaminant } from './rwycond.js';
 import { windComponents } from './atmos.js';
 
-export const VERSION = '1.3.0';
+export const VERSION = '1.3.1';
 
 export function currentAircraft() { return getAircraft(settings.get('aircraft')); }
 
@@ -37,7 +37,8 @@ function openSwitcher(current) {
   return m;
 }
 
-export function mountShell({ app, badge, title, actions = [], onAircraft, onSettings }) {
+export function mountShell({ app, home = false, badge, title, actions = [], onAircraft, onSettings }) {
+  if (app) { try { localStorage.setItem('flyperf.lastApp', app); } catch { /* */ } }
   const sel = h('select', { class: 'ac-select', 'aria-label': 'Aircraft' },
     listAircraft().map(a => h('option', { value: a.id }, `${a.name}  (${a.engine})`)));
   sel.value = settings.get('aircraft');
@@ -46,8 +47,8 @@ export function mountShell({ app, badge, title, actions = [], onAircraft, onSett
 
   const bar = $('#topbar');
   const suite = isSuite();
-  bar.append(
-    suite ? h('button', { class: 'icon-btn top apps-btn', 'aria-label': 'Apps', title: 'APPS', onclick: () => openSwitcher(app) }, appsIcon()) : null,
+  bar.append(...[
+    suite && !home ? h('button', { class: 'icon-btn top apps-btn', 'aria-label': 'Apps', title: 'APPS', onclick: () => openSwitcher(app) }, appsIcon()) : null,
     h('div', { class: 'brand' }, h('span', { class: 'badge' }, badge), h('span', { class: 'title' }, 'FlyPerf')),
     h('div', { class: 'ac-wrap' }, sel),
     h('div', { class: 'spacer' }),
@@ -56,7 +57,7 @@ export function mountShell({ app, badge, title, actions = [], onAircraft, onSett
     ...actions.map(a => h('button', { class: `btn top ${a.primary ? 'primary' : ''}`, onclick: a.onClick, title: a.title || a.label }, a.label)),
     h('button', { class: 'icon-btn top', 'aria-label': 'Day / night', title: 'DAY / NIGHT', onclick: () => settings.set('theme', settings.get('theme') === 'night' ? 'day' : 'night') }, themeIcon()),
     h('button', { class: 'icon-btn top', 'aria-label': 'Settings', onclick: () => openSettings(onSettings) }, '⚙'),
-  );
+  ].filter(Boolean));
   const net = h('span', { class: 'net' });
   online(net);
   const syncEl = h('button', { class: 'sync-st', onclick: () => openSync() });

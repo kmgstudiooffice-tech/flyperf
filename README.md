@@ -45,7 +45,7 @@ A320neo / A330-300 / A350-1041 / B777-300ER / B787-9
 3. 共有ボタン →「ホーム画面に追加」
 4. `landing/`・`wb/`・`loadsheet/`・`inflight/` も同様に追加すると、5 つのアプリアイコンになります
 
-**統合アプリ（おすすめ）**：`https://<ユーザー名>.github.io/flyperf/`（ポータル）をホーム画面に追加すると、1 つのアイコンで 5 つのアプリを使え（左上 ▦ で切替）、フライトデータが自動で同期されます。個別アプリと併用もできます。
+**統合アプリ（おすすめ）**：`https://<ユーザー名>.github.io/flyperf/`（ポータル）をホーム画面に追加すると、1 つのアイコンで 5 つのアプリを使え（左上 ▦ で切替）、フライトデータが自動で同期されます。起動するとアプリ選択のホーム画面（FLYPERF APPS ＋ 現在のフライト）が開きます。個別アプリと併用もできます。
 
 ### GitHub Pages での公開
 
@@ -68,6 +68,7 @@ node tests/run.mjs            # 計算エンジンのテスト
 
 ```
 index.html               ポータル（統合アプリ FlyPerf：manifest.webmanifest / sw.js）
+shared/js/launcher.js    統合アプリのホーム画面（アプリ選択）
 takeoff/ landing/ wb/ loadsheet/ inflight/
                          各アプリ（index.html, app.js, manifest, sw.js, icons）
 shared/js/               共通モジュール
