@@ -49,5 +49,12 @@ export function normalize(j) {
     taxi: kg(n(f.taxi)),
     trip: kg(n(f.enroute_burn)),
     date: j.api_params?.date || '',
+    crzFl: n(j.general?.initial_altitude),
+    costIndex: n(j.general?.costindex),
+    airDist: n(j.general?.air_distance),
+    gcDist: n(j.general?.gc_distance),
+    avgWind: n(j.general?.avg_wind_comp),
+    isaDev: n(j.general?.avg_temp_dev),
+    crew: j.crew ? `${(j.crew.pilots || []).length || 2}/${(j.crew.fa || []).length || ''}`.replace(/\/$/, '') : '',
   };
 }

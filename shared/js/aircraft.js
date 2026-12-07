@@ -8,6 +8,9 @@
 // ldg[conf] : landing configuration  { cl, cd0, ga: go-around takeoff conf }
 // toConfs / ldgConfs list configurations in display order (ldgConfs[0] = normal,
 // ldgConfs[1] = reduced config used with failures).
+// crz : clean cruise model { cd0, k, mdd (drag-divergence Mach at CL 0.5), mmo, vmo,
+//       mcrz (typical cruise Mach), ceil (certified ceiling ft), clb/clbM (1 g buffet-onset
+//       CL and its Mach slope), tsfc (kg/N/h at M0.8, θ=1), lmc (last-minute-change limit kg) }
 
 function mkEnvelopes(wt, lim) {
   const minW = Math.round(wt.dow * 0.88 / 1000) * 1000;
@@ -50,6 +53,7 @@ const AIRCRAFT = [
     autobrake: [{ id: 'LO', decel: 1.7 }, { id: 'MED', decel: 3.0 }], abDefault: 'MED',
     tireSpeed: 195, tirePsi: 200, revFrac: 0.30,
     xwindTo: 35, xwindLdg: 38, tmaxFlexIsa: 55, flatIsa: 15, wingSpan: 35.8,
+    crz: { cd0: 0.0215, k: 0.040, mdd: 0.815, mmo: 0.82, vmo: 350, mcrz: 0.78, ceil: 39800, clb: 0.92, clbM: 1.2, tsfc: 0.0545, lmc: 500 },
     wb: {
       mac: 4.1935, lemac: 17.80, dowCg: 26.5,
       zones: [{ id: '0A', seats: 60, arm: 11.7 }, { id: '0B', seats: 60, arm: 18.9 }, { id: '0C', seats: 60, arm: 26.2 }],
@@ -75,6 +79,7 @@ const AIRCRAFT = [
     autobrake: [{ id: 'LO', decel: 1.7 }, { id: 'MED', decel: 3.0 }], abDefault: 'MED',
     tireSpeed: 204, tirePsi: 205, revFrac: 0.25,
     xwindTo: 32, xwindLdg: 34, tmaxFlexIsa: 55, flatIsa: 15, wingSpan: 60.3,
+    crz: { cd0: 0.0195, k: 0.040, mdd: 0.84, mmo: 0.86, vmo: 330, mcrz: 0.82, ceil: 41100, clb: 0.90, clbM: 1.2, tsfc: 0.0575, lmc: 1500 },
     wb: {
       mac: 7.2638, lemac: 25.00, dowCg: 25.5,
       zones: [{ id: '0A', seats: 36, arm: 13.0 }, { id: '0B', seats: 80, arm: 22.5 }, { id: '0C', seats: 90, arm: 33.0 }, { id: '0D', seats: 80, arm: 43.0 }],
@@ -100,6 +105,7 @@ const AIRCRAFT = [
     autobrake: [{ id: 'LO', decel: 1.7 }, { id: '2', decel: 2.0 }, { id: '3', decel: 3.0 }, { id: '4', decel: 3.5 }, { id: 'HI', decel: 5.0 }], abDefault: '3',
     tireSpeed: 204, tirePsi: 225, revFrac: 0.22,
     xwindTo: 35, xwindLdg: 40, tmaxFlexIsa: 55, flatIsa: 15, wingSpan: 64.75,
+    crz: { cd0: 0.0185, k: 0.043, mdd: 0.87, mmo: 0.89, vmo: 340, mcrz: 0.85, ceil: 41450, clb: 0.92, clbM: 1.3, tsfc: 0.0515, lmc: 2000 },
     wb: {
       mac: 8.60, lemac: 30.00, dowCg: 26.0,
       zones: [{ id: '0A', seats: 46, arm: 14.0 }, { id: '0B', seats: 24, arm: 22.5 }, { id: '0C', seats: 150, arm: 34.5 }, { id: '0D', seats: 130, arm: 50.0 }],
@@ -125,6 +131,7 @@ const AIRCRAFT = [
     autobrake: BOEING_AUTOBRAKE, abDefault: '3',
     tireSpeed: 204, tirePsi: 220, revFrac: 0.25,
     xwindTo: 38, xwindLdg: 38, tmaxFlexIsa: 55, flatIsa: 15, wingSpan: 64.8,
+    crz: { cd0: 0.0190, k: 0.041, mdd: 0.86, mmo: 0.89, vmo: 330, mcrz: 0.84, ceil: 43100, clb: 0.90, clbM: 1.3, tsfc: 0.0540, lmc: 2000 },
     wb: {
       mac: 7.07, lemac: 32.00, dowCg: 25.0,
       zones: [{ id: 'A', seats: 8, arm: 9.0 }, { id: 'B', seats: 42, arm: 17.0 }, { id: 'C', seats: 120, arm: 31.5 }, { id: 'D', seats: 120, arm: 46.0 }, { id: 'E', seats: 60, arm: 57.0 }],
@@ -151,6 +158,7 @@ const AIRCRAFT = [
     autobrake: BOEING_AUTOBRAKE, abDefault: '3',
     tireSpeed: 204, tirePsi: 220, revFrac: 0.20,
     xwindTo: 40, xwindLdg: 40, tmaxFlexIsa: 55, flatIsa: 15, wingSpan: 60.1,
+    crz: { cd0: 0.0175, k: 0.038, mdd: 0.87, mmo: 0.90, vmo: 350, mcrz: 0.85, ceil: 43100, clb: 0.92, clbM: 1.3, tsfc: 0.0510, lmc: 1500 },
     wb: {
       mac: 6.30, lemac: 26.50, dowCg: 26.0,
       zones: [{ id: 'A', seats: 28, arm: 9.5 }, { id: 'B', seats: 21, arm: 17.0 }, { id: 'C', seats: 120, arm: 27.5 }, { id: 'D', seats: 121, arm: 41.5 }],

@@ -6,6 +6,7 @@ self.FLYPERF_SHARED = [
   '../shared/js/ui.js', '../shared/js/shell.js', '../shared/js/atmos.js', '../shared/js/aircraft.js',
   '../shared/js/rwycond.js', '../shared/js/airports.js', '../shared/js/metar.js', '../shared/js/simbrief.js',
   '../shared/js/perf-takeoff.js', '../shared/js/perf-landing.js', '../shared/js/wb.js', '../shared/js/svg.js',
+  '../shared/js/perf-inflight.js', '../shared/js/loadsheet.js',
   '../shared/data/airports.json',
 ];
 

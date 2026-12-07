@@ -1,13 +1,15 @@
 # FlyPerf — フライトシミュレーター用 EFB パフォーマンス計算スイート
 
 iPad のホーム画面に追加して使う PWA（Progressive Web App）です。
-タブレット EFB のパフォーマンスアプリのように、機能ごとに **独立した 3 つのアプリ** に分かれています。
+タブレット EFB のパフォーマンスアプリのように、機能ごとに **独立した 5 つのアプリ** に分かれています。
 
 | アプリ | パス | 内容 |
 |---|---|---|
 | **TO PERF** | `/takeoff/` | 離陸性能：V1/VR/V2、FLEX 温度、最適 CONF、TORA/TODA/ASDA 必要距離とマージン、性能制限 MTOW、THS トリム |
 | **LDG PERF** | `/landing/` | 着陸性能：VLS/VAPP、DISPATCH（RLD）と IN-FLIGHT（LD×1.15）、オートブレーキ/リバース別距離表、故障時補正 |
 | **W&B** | `/wb/` | 重量重心：ゾーン別旅客・貨物室別搭載、ZFW/TOW/LAW と %MAC、CG エンベロープ図、アンダーロード、ロードシート |
+| **LOADSHEET** | `/loadsheet/` | ロードシート：W&B / SimBrief から取り込み、PRELIMINARY → FINAL 発行、LMC（ラストミニットチェンジ）と LMC 制限、エディション管理、機長アクノリッジ |
+| **IN-FLIGHT** | `/inflight/` | 飛行中性能：OPT / MAX FL（バフェット 1.3G・推力・認定高度）、LRC / MRC、燃料流量・比航続距離、距離に対する燃料/時間、ホールディング、エンジン故障時のドリフトダウンとグロス/ネット上限高度 |
 
 ルート `/` はポータル（各アプリへのリンクと使い方）です。
 
@@ -38,7 +40,7 @@ A320neo / A330-300 / A350-1041 / B777-300ER / B787-9
 1. このリポジトリを GitHub Pages などの HTTPS ホスティングで公開（下記）
 2. iPad の Safari で `https://<ユーザー名>.github.io/flyperf/takeoff/` などを開く
 3. 共有ボタン →「ホーム画面に追加」
-4. `landing/`・`wb/` も同様に追加すると、3 つのアプリアイコンになります
+4. `landing/`・`wb/`・`loadsheet/`・`inflight/` も同様に追加すると、5 つのアプリアイコンになります
 
 ### GitHub Pages での公開
 
@@ -61,11 +63,14 @@ node tests/run.mjs            # 計算エンジンのテスト
 
 ```
 index.html               ポータル
-takeoff/ landing/ wb/    各アプリ（index.html, app.js, manifest, sw.js, icons）
+takeoff/ landing/ wb/ loadsheet/ inflight/
+                         各アプリ（index.html, app.js, manifest, sw.js, icons）
 shared/js/               共通モジュール
   perf-takeoff.js        離陸性能エンジン（地上加速の数値積分、OEI 継続/RTO、バランス V1、FLEX 探索）
   perf-landing.js        着陸性能エンジン（空中距離＋制動の数値積分、オートブレーキ、故障リスト）
   wb.js                  重量重心エンジン
+  loadsheet.js           ロードシート（LMC・エディション・AHM 形式出力）
+  perf-inflight.js       飛行中性能エンジン（巡航・ホールディング・エンジン故障）
   aircraft.js            機種データ（重量・推力・空力・W&B ジオメトリ・エンベロープ）
   rwycond.js             滑走路状態・RWYCC・制動摩擦モデル
   airports.js metar.js simbrief.js ui.js shell.js svg.js sw-core.js
@@ -79,6 +84,8 @@ tests/run.mjs            エンジンのテスト
 - **離陸**：推力（フラットレート・気圧/温度・速度ラプス、ブリード補正）、抗力・揚力（地面効果）、転がり抵抗、汚染物質による抵抗を時間積分。AEO 距離×1.15、OEI 継続離陸（DRY 35 ft / WET 15 ft）、加速停止（2 秒分の距離、WET/汚染時はリバース考慮）を V1 ごとに計算しマージン最大の V1 を選択。第 2 セグメント勾配 2.4 %、タイヤ速度も判定。FLEX は推力減少 25 % 以内・TMAX FLEX 以下で二分探索。
 - **着陸**：50 ft から接地までの空中距離＋遷移＋制動を積分。風は 50 % 向かい風 / 150 % 追い風で補正。DISPATCH は DRY 実距離 / 0.6（WET ×1.15、汚染時は 1.15×実距離と比較）、IN-FLIGHT は運用距離 ×1.15（故障時は追加係数）。
 - **W&B**：モーメント・アーム法、燃料は翼タンク優先搭載・センタータンク優先消費。
+- **ロードシート**：W&B エンジンで LMC 前後を計算。LMC 重量の合計（絶対値）が機種ごとの制限（A320neo 500 kg、ワイドボディ 1,500〜2,000 kg）を超えると新エディションが必要。
+- **飛行中性能**：クリーン形態の抗力ポーラ（揚力依存の造波抵抗を含む）、高度・マッハによる推力ラプス、TSFC モデル。OPT FL は比航続距離最大、MAX FL はバフェット 1.3G・残余上昇率 300 fpm・認定高度の最小値。LRC は MRC の 99 % 比航続距離となる最大マッハ。エンジン故障時は MCT・最小抗力速度でのグロス上限高度、ネットは勾配 1.1 %（双発）を差し引いて算出。
 
 数値は各機種の公表値（MTOW・推力・翼面積など）から調整した近似値です。機種データは `shared/js/aircraft.js` で調整できます。
 

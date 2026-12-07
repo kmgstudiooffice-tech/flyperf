@@ -122,7 +122,7 @@ function render(ac, r) {
   if (msgs.length) root.append(h('ul', { class: 'msgs' }, msgs.map(([c, m]) => h('li', { class: c }, m))));
 
   root.append(h('div', { class: 'res-actions' },
-    h('button', { class: 'btn', onclick: () => send(ac, r) }, 'SEND TO TO/LDG PERF'),
+    h('button', { class: 'btn', onclick: () => send(ac, r) }, 'SEND TO PERF / LOADSHEET'),
     h('button', { class: 'btn', onclick: () => copyText(loadsheetText(ac, r, { flight: st.flight, from: st.from, to: st.to, date: new Date().toISOString().slice(0, 10) })) }, 'COPY LOADSHEET'),
     h('button', { class: 'btn', onclick: () => window.print() }, 'PRINT'),
   ));
@@ -234,8 +234,9 @@ function loadDiagram(ac, r) {
 function send(ac, r) {
   if (!r.ok) toast('WARNING: LOADSHEET HAS LIMIT EXCEEDANCES', 'warn');
   const st = store.state;
-  exportTransfer({ src: 'W&B', ac: ac.id, tow: Math.round(r.tow), towCg: Math.round(r.towCg * 10) / 10, zfw: Math.round(r.zfw), zfwCg: Math.round(r.zfwCg * 10) / 10, lw: Math.round(r.lw), lwCg: Math.round(r.lwCg * 10) / 10, from: st.from, to: st.to, flight: st.flight })
-    .then(ok => { if (ok) toast('TO PERF / LDG PERF で「W&B ⇣」を押して取り込み', 'info', 4500); });
+  exportTransfer({ src: 'W&B', ac: ac.id, tow: Math.round(r.tow), towCg: Math.round(r.towCg * 10) / 10, zfw: Math.round(r.zfw), zfwCg: Math.round(r.zfwCg * 10) / 10, lw: Math.round(r.lw), lwCg: Math.round(r.lwCg * 10) / 10, from: st.from, to: st.to, flight: st.flight,
+    load: { dow: Math.round(r.dow), dowCg: r.dowCg, paxWt: r.paxWt, pax: Object.fromEntries(r.zones.map(z => [z.id, z.pax])), cargo: Object.fromEntries(r.holds.map(x => [x.id, Math.round(x.weight)])), block: r.block, taxi: r.taxi, trip: r.trip } })
+    .then(ok => { if (ok) toast('TO PERF / LDG PERF / LOADSHEET / IN-FLIGHT で「W&B ⇣」を押して取り込み', 'info', 4500); });
 }
 
 function applyOfp(o) {

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#18222e"/><stop offset="1" stop-color="#0b1016"/></linearGradient></defs>
+    <rect width="512" height="512" rx="0" fill="url(#g)"/>
+    <g >
+      
+    <g fill="none" stroke="#9ad14b" stroke-width="7" stroke-dasharray="14 12" opacity=".7"><path d="M60 330 H452"/></g>
+    <g stroke="#9ad14b" stroke-width="12" stroke-linecap="round" fill="none"><path d="M110 300 V160"/><path d="M86 186 L110 160 L134 186"/></g>
+    <g transform="translate(300 230) scale(4.6)"><path d="M0,-6 L26,-3 Q32,0 26,3 L0,6 L-10,22 L-17,22 L-11,5 L-26,4 L-31,13 L-36,13 L-33,0 L-36,-13 L-31,-13 L-26,-4 L-11,-5 L-17,-22 L-10,-22 Z" fill="#9ad14b"/></g>
+      <text x="256" y="470" text-anchor="middle" font-family="Helvetica, Arial" font-weight="800" font-size="64" fill="#9ad14b" letter-spacing="4">IFP</text>
+    </g>
+  </svg>

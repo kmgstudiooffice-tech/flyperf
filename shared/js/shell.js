@@ -9,7 +9,7 @@ import { fetchOfp } from './simbrief.js';
 import { CONTAMINANTS, rwycc, RWYCC_TEXT, contaminant } from './rwycond.js';
 import { windComponents } from './atmos.js';
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 
 export function currentAircraft() { return getAircraft(settings.get('aircraft')); }
 

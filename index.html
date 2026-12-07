@@ -39,7 +39,7 @@
   <div class="top"><div class="in"><h1>FlyPerf</h1><span>EFB PERFORMANCE SUITE</span></div></div>
   <div class="wrap">
     <p class="lead">フライトシミュレーター向け EFB パフォーマンス計算スイート。<br>
-      テイクオフ・ランディング・ウェイト＆バランスをそれぞれ独立したアプリとして、iPad のホーム画面に追加して使えます（オフライン動作）。</p>
+      テイクオフ・ランディング・ウェイト＆バランス・ロードシート・インフライトをそれぞれ独立したアプリとして、iPad のホーム画面に追加して使えます（オフライン動作）。</p>
 
     <div class="apps">
       <a class="app" href="./takeoff/">
@@ -72,6 +72,26 @@
         </ul>
         <span class="open">OPEN</span>
       </a>
+      <a class="app" href="./loadsheet/">
+        <div class="hd"><img src="./loadsheet/icons/icon-192.png" alt=""><h2>LOADSHEET<small>ロードシート・LMC</small></h2></div>
+        <ul>
+          <li>W&amp;B / SimBrief から取り込み → FINAL 発行</li>
+          <li>LMC（ラストミニットチェンジ）・LMC 制限チェック</li>
+          <li>エディション管理・機長アクノリッジ</li>
+          <li>AHM 形式のロードシート出力・PERF へ転送</li>
+        </ul>
+        <span class="open">OPEN</span>
+      </a>
+      <a class="app" href="./inflight/">
+        <div class="hd"><img src="./inflight/icons/icon-192.png" alt=""><h2>IN-FLIGHT<small>飛行中性能</small></h2></div>
+        <ul>
+          <li>CRUISE: OPT / MAX FL・LRC / MRC・燃料流量</li>
+          <li>距離に対する燃料・時間（風補正）</li>
+          <li>HOLDING: 待機速度・燃料</li>
+          <li>ENG OUT: ドリフトダウン・グロス / ネット上限高度</li>
+        </ul>
+        <span class="open">OPEN</span>
+      </a>
     </div>
 
     <section class="howto">
@@ -79,12 +99,12 @@
       <ol>
         <li>iPad の <b>Safari</b> で上のアプリ（例: TO PERF）を開く</li>
         <li>共有ボタン <b>⎋</b> →「<b>ホーム画面に追加</b>」</li>
-        <li>3 つのアプリそれぞれで同じ操作を行うと、個別のアイコンとして使えます</li>
+        <li>5 つのアプリそれぞれで同じ操作を行うと、個別のアイコンとして使えます</li>
       </ol>
       <h3>使い方のヒント</h3>
       <ul>
         <li><b>SIMBRIEF</b>: 各アプリの ⚙ 設定で SimBrief のユーザー名（または Pilot ID）を入力すると、最新の OFP から空港・滑走路・重量・METAR を取り込めます。</li>
-        <li><b>W&amp;B → PERF 連携</b>: ホーム画面アプリはそれぞれ保存領域が分かれるため、W&amp;B の「SEND TO PERF」でクリップボードにコードをコピーし、TO PERF / LDG PERF の「W&amp;B ⇣」で取り込みます。</li>
+        <li><b>W&amp;B → PERF 連携</b>: ホーム画面アプリはそれぞれ保存領域が分かれるため、W&amp;B の「SEND TO PERF」でクリップボードにコードをコピーし、TO PERF / LDG PERF の「W&amp;B ⇣」で取り込みます。LOADSHEET・IN-FLIGHT も同じ方法で取り込めます。</li>
         <li><b>METAR</b>: FETCH でオンライン取得（失敗時は貼り付けて DECODE）。風・気温・QNH が自動入力されます。</li>
         <li><b>★ SAVE RWY</b>: インターセクション離陸やデータベースにない滑走路をユーザー滑走路として保存できます。</li>
         <li>機種: A320neo / A330-300 / A350-1041 / B777-300ER / B787-9（近似モデル）</li>

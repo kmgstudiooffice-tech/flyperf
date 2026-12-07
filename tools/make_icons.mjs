@@ -27,9 +27,17 @@ const icons = {
     </g>
     <path d="M78 280 H182 Q130 330 78 280 Z" fill="#f2a33a"/><path d="M330 280 H434 Q382 330 330 280 Z" fill="#f2a33a"/>
     <circle cx="256" cy="130" r="18" fill="#f2a33a"/>` },
+  loadsheet: { color: '#b08cff', label: 'LS', glyph: `
+    <rect x="150" y="90" width="212" height="290" rx="14" fill="none" stroke="#b08cff" stroke-width="14"/>
+    <g stroke="#b08cff" stroke-width="12" stroke-linecap="round"><path d="M190 150 H322"/><path d="M190 195 H322"/><path d="M190 240 H280"/></g>
+    <path d="M200 305 L238 340 L318 268" fill="none" stroke="#e7eef6" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>` },
+  inflight: { color: '#9ad14b', label: 'IFP', glyph: `
+    <g fill="none" stroke="#9ad14b" stroke-width="7" stroke-dasharray="14 12" opacity=".7"><path d="M60 330 H452"/></g>
+    <g stroke="#9ad14b" stroke-width="12" stroke-linecap="round" fill="none"><path d="M110 300 V160"/><path d="M86 186 L110 160 L134 186"/></g>
+    <g transform="translate(300 230) scale(4.6)"><path d="${plane}" fill="#9ad14b"/></g>` },
   portal: { color: '#3aa0ff', label: 'FP', glyph: `
     <text x="256" y="300" text-anchor="middle" font-family="Helvetica, Arial" font-weight="800" font-size="190" fill="#e7eef6">FP</text>
-    <rect x="120" y="340" width="90" height="14" rx="7" fill="#3aa0ff"/><rect x="215" y="340" width="90" height="14" rx="7" fill="#2fd0b0"/><rect x="310" y="340" width="90" height="14" rx="7" fill="#f2a33a"/>` },
+    <rect x="96" y="340" width="56" height="14" rx="7" fill="#3aa0ff"/><rect x="162" y="340" width="56" height="14" rx="7" fill="#2fd0b0"/><rect x="228" y="340" width="56" height="14" rx="7" fill="#f2a33a"/><rect x="294" y="340" width="56" height="14" rx="7" fill="#b08cff"/><rect x="360" y="340" width="56" height="14" rx="7" fill="#9ad14b"/>` },
 };
 
 function svg(def, maskable) {
