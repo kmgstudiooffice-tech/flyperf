@@ -1,6 +1,7 @@
 // LDG PERF — landing performance module (dispatch + in-flight with failures).
 import { h, $, settings, Store, Form, toast, registerSW, installHint, copyText, fmtU, unitLabel } from '../shared/js/ui.js';
-import { mountShell, currentAircraft, airportPanel, weatherPanel, wxDefaults, importSimbrief, importTransfer, selectAirport, applyMetar } from '../shared/js/shell.js';
+import { mountShell, currentAircraft, airportPanel, weatherPanel, wxDefaults, selectAirport, applyMetar } from '../shared/js/shell.js';
+import { bindApp, r0, r1 } from '../shared/js/flight.js';
 import { computeLanding, failuresFor } from '../shared/js/perf-landing.js';
 import { confLabel, isBoeing } from '../shared/js/aircraft.js';
 import { makeCond } from '../shared/js/rwycond.js';
@@ -49,28 +50,30 @@ function fixBraking() {
 fixBraking();
 
 mountShell({
-  badge: 'LANDING', title: 'LANDING PERFORMANCE',
-  actions: [
-    { label: 'SIMBRIEF', onClick: () => importSimbrief(applyOfp) },
-    { label: 'W&B ⇣', title: 'Import LW from W&B', onClick: () => importTransfer(applyTransfer) },
-  ],
+  app: 'landing', badge: 'LANDING', title: 'LANDING PERFORMANCE',
   onAircraft: () => { fixBraking(); form.refresh(); form.changed(['aircraft']); },
 });
 
-function applyOfp(o) {
-  fixBraking();
-  if (o.ldw) form.set('lw', o.ldw);
-  if (o.dest) {
-    form.set('icao', o.dest);
-    selectAirport(form, 'ldg', o.dest, o.destRwy).then(() => { if (o.destMetar) { form.set('metar', o.destMetar); applyMetar(form, o.destMetar); } });
-  }
-}
 
-function applyTransfer(d) {
-  if (d.ac && d.ac !== settings.get('aircraft')) { settings.set('aircraft', d.ac); fixBraking(); }
-  if (d.lw) form.set('lw', d.lw);
-  if (d.to && d.to !== store.get('icao')) { form.set('icao', d.to); selectAirport(form, 'ldg', d.to); }
-}
+
+bindApp({
+  src: 'landing', store, watch: ['icao', 'rwy', 'lw', 'metar'],
+  onAircraft: () => { fixBraking(); form.refresh(); },
+  pull: (ch, f) => {
+    const patch = {};
+    if (ch.has('lw') && f.lw != null) patch.lw = Math.round(f.lw);
+    const apNew = ch.has('to') && f.to && f.to !== store.get('icao');
+    const rwyNew = ch.has('arrRwy') && f.arrRwy && f.arrRwy !== store.get('rwy');
+    const wxNew = ch.has('arrMetar') && f.arrMetar && f.arrMetar !== store.get('metar');
+    const after = () => {
+      const wx = () => { if (wxNew) { form.set('metar', f.arrMetar); applyMetar(form, f.arrMetar); } };
+      if (apNew || rwyNew) { const icao = f.to || store.get('icao'); form.set('icao', icao, true); selectAirport(form, 'ldg', icao, f.arrRwy || undefined).then(wx); } else wx();
+      if (last) resultsEl.querySelector('.res')?.classList.add('stale');
+    };
+    return { patch, after, applied: apNew || rwyNew || wxNew };
+  },
+  push: st => ({ to: st.icao || undefined, arrRwy: st.rwy && st.rwy !== 'CUSTOM' ? st.rwy : undefined, lw: r0(st.lw), arrMetar: st.metar || undefined }),
+});
 
 $('#btn-clear').addEventListener('click', () => {
   if (!confirm('CLEAR ALL LANDING INPUTS?')) return;

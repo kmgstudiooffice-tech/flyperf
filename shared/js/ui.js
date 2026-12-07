@@ -55,7 +55,7 @@ export class Store {
 
 // Global settings shared by all modules (each installed PWA keeps its own copy).
 export const settings = new Store('flyperf.settings', {
-  wt: 'kg', dist: 'm', press: 'hPa', simbriefUser: '', keypad: true, aircraft: 'A20N', paxWt: 84, theme: 'day',
+  wt: 'kg', dist: 'm', press: 'hPa', simbriefUser: '', keypad: true, aircraft: 'A20N', paxWt: 84, theme: 'day', simbriefAuto: true,
 });
 
 // Day / night theme

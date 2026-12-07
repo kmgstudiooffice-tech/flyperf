@@ -31,7 +31,10 @@ A320neo / A330-300 / A350-1041 / B777-300ER / B787-9
 - **METAR**：オンライン取得（aviationweather.gov / VATSIM）または貼り付けでデコード → 風・気温・QNH を自動入力、降水があれば WET を提案
 - **滑走路状態**：DRY / WET / SLIPPERY WET / 水・スラッシュ・湿雪・乾雪（深さ）/ 圧雪 / 氷 → RWYCC を自動判定、最大横風も RWYCC 別に判定
 - **SimBrief 連携**：⚙ 設定でユーザー名（または Pilot ID）を入れると最新 OFP から空港・滑走路・重量・燃料・METAR を取り込み
-- **W&B → TO/LDG 連携**：iPad のホーム画面アプリは保存領域がアプリ毎に分かれるため、W&B の「SEND TO PERF」でクリップボードにコードをコピー → TO/LDG PERF の「W&B ⇣」で取り込み
+- **フライトデータ同期**：便名・空港・滑走路・METAR・重量・旅客/貨物/燃料・巡航高度などを全アプリ共通の「フライトデータ」（フィールド単位のタイムスタンプ付き）として同期
+  - 統合アプリ「FlyPerf」（ポータルをホーム画面に追加）とブラウザでは自動・リアルタイムで同期
+  - 個別に追加したホーム画面アプリは iOS の仕様で保存領域が分かれるため、SimBrief（同じ OFP を各アプリで読み込み、起動時の自動取得あり）または ⇅ SYNC の SYNC コード（コピー → 貼り付け）で同期
+- **SimBrief 連携**：⚙ 設定でユーザー名 / Pilot ID を登録 → SIMBRIEF ボタン（または起動時の自動取得）で機種・便名・機体記号・空港・計画滑走路・METAR・重量・旅客/貨物・燃料・巡航高度・距離・平均風・ISA 偏差を全アプリへ反映。新しい OFP では LOADSHEET はエディション 1 から開始
 - **EFB 風テンキー**：数値入力は画面上のテンキー（iPad のキーボードが出ない）。外付けキーボードも可
 - **単位切替**：kg/lb、m/ft、hPa/inHg
 
@@ -41,6 +44,8 @@ A320neo / A330-300 / A350-1041 / B777-300ER / B787-9
 2. iPad の Safari で `https://<ユーザー名>.github.io/flyperf/takeoff/` などを開く
 3. 共有ボタン →「ホーム画面に追加」
 4. `landing/`・`wb/`・`loadsheet/`・`inflight/` も同様に追加すると、5 つのアプリアイコンになります
+
+**統合アプリ（おすすめ）**：`https://<ユーザー名>.github.io/flyperf/`（ポータル）をホーム画面に追加すると、1 つのアイコンで 5 つのアプリを使え（左上 ▦ で切替）、フライトデータが自動で同期されます。個別アプリと併用もできます。
 
 ### GitHub Pages での公開
 
@@ -62,7 +67,7 @@ node tests/run.mjs            # 計算エンジンのテスト
 ## 構成
 
 ```
-index.html               ポータル
+index.html               ポータル（統合アプリ FlyPerf：manifest.webmanifest / sw.js）
 takeoff/ landing/ wb/ loadsheet/ inflight/
                          各アプリ（index.html, app.js, manifest, sw.js, icons）
 shared/js/               共通モジュール
@@ -71,6 +76,7 @@ shared/js/               共通モジュール
   wb.js                  重量重心エンジン
   loadsheet.js           ロードシート（LMC・エディション・AHM 形式出力）
   perf-inflight.js       飛行中性能エンジン（巡航・ホールディング・エンジン故障）
+  flight.js              アプリ間で共有するフライトデータと同期（SimBrief・SYNC コード）
   aircraft.js            機種データ（重量・推力・空力・W&B ジオメトリ・エンベロープ）
   rwycond.js             滑走路状態・RWYCC・制動摩擦モデル
   airports.js metar.js simbrief.js ui.js shell.js svg.js sw-core.js

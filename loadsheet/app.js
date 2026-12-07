@@ -1,6 +1,7 @@
 // LOADSHEET — editions, last-minute changes (LMC) and acknowledgement.
 import { h, $, settings, Store, Form, toast, modal, registerSW, installHint, copyText, fmtU, unitLabel, openKeypad, toDisplay, fromDisplay } from '../shared/js/ui.js';
-import { mountShell, currentAircraft, importSimbrief, importTransfer, exportTransfer } from '../shared/js/shell.js';
+import { mountShell, currentAircraft, openSync } from '../shared/js/shell.js';
+import { bindApp, r0, r1, SRC_NAMES } from '../shared/js/flight.js';
 import { distributePax, distributeCargo } from '../shared/js/wb.js';
 import { computeLoadsheet, loadsheetDoc, applyLmcs, lmcWeight } from '../shared/js/loadsheet.js';
 import { thsLabel } from '../shared/js/aircraft.js';
@@ -153,7 +154,7 @@ function buildForm() {
 // ---------------------------------------------------------------- workflow
 function updateMainButton() {
   const st = store.state;
-  btnMain.textContent = st.status !== 'FINAL' ? 'ISSUE FINAL' : st.ack ? 'SEND TO PERF ⇡' : 'ACKNOWLEDGE';
+  btnMain.textContent = st.status !== 'FINAL' ? 'ISSUE FINAL' : st.ack ? '⇅ SYNC' : 'ACKNOWLEDGE';
 }
 
 function issueFinal() {
@@ -209,9 +210,8 @@ function acknowledge() {
 }
 
 function send() {
-  const ls = lastLs; const r = ls.after; const st = store.state;
-  exportTransfer({ src: 'LOADSHEET', ac: currentAircraft().id, tow: Math.round(r.tow), towCg: Math.round(r.towCg * 10) / 10, zfw: Math.round(r.zfw), zfwCg: Math.round(r.zfwCg * 10) / 10, lw: Math.round(r.lw), lwCg: Math.round(r.lwCg * 10) / 10, from: st.from, to: st.to, flight: st.flight, trip: r.trip })
-    .then(ok => { if (ok) toast('TO PERF / LDG PERF / IN-FLIGHT で「W&B ⇣」を押して取り込み', 'info', 4500); });
+  sync.pushNow();
+  openSync();
 }
 
 btnMain.addEventListener('click', () => {
@@ -301,44 +301,62 @@ function doc(ls = lastLs) {
   return loadsheetDoc(currentAircraft(), ls, { flight: st.flight, from: st.from, to: st.to, reg: st.reg, date: st.date || today(), time: st.time, crew: st.crew, edition: st.edition, status: st.status, ack: st.ack });
 }
 
-// ---------------------------------------------------------------- imports
-function newFlight(p) {
-  store.patch({ ...p, lmcs: [], ack: null, edition: 1, status: 'PRELIM' });
-  buildForm(); recompute();
-}
+// ---------------------------------------------------------------- sync
+const LOAD_KEYS = ['dow', 'dowCg', 'paxWt', 'pax', 'paxTotal', 'cargo', 'cargoTotal', 'block', 'taxi', 'trip'];
+const validObj = (o, ids) => o && typeof o === 'object' && ids.every(id => id in o) && Object.keys(o).length === ids.length;
 
-function applyTransfer(d) {
-  if (!d.load) { toast('W&B の「SEND TO PERF / LOADSHEET」で作成したコードを使用してください', 'err', 4000); return; }
-  if (d.ac && d.ac !== settings.get('aircraft')) settings.set('aircraft', d.ac);
-  const l = d.load;
-  newFlight({
-    flight: d.flight || '', from: d.from || '', to: d.to || '',
-    dow: l.dow, dowCg: l.dowCg, paxWt: l.paxWt, paxZones: l.pax || {}, cargoHolds: l.cargo || {},
-    paxTotal: Object.values(l.pax || {}).reduce((a, b) => a + b, 0), cargoTotal: Object.values(l.cargo || {}).reduce((a, b) => a + b, 0),
-    blockFuel: l.block, taxiFuel: l.taxi, tripFuel: l.trip,
-  });
-}
-
-function applyOfp(o) {
+function loadPatchFrom(f) {
   const ac = currentAircraft();
-  const p = { flight: o.flight || '', from: o.origin || '', to: o.dest || '', reg: o.reg || '' };
-  if (o.crew) p.crew = o.crew;
-  if (o.oew) p.dow = o.oew;
-  if (o.paxWt) p.paxWt = o.paxWt;
-  if (o.pax != null) { p.paxTotal = o.pax; p.paxZones = distributePax(ac, o.pax); }
-  if (o.cargo != null) { p.cargoTotal = o.cargo; p.cargoHolds = distributeCargo(ac, o.cargo); }
-  if (o.block != null) p.blockFuel = o.block;
-  if (o.taxi != null) p.taxiFuel = o.taxi;
-  if (o.trip != null) p.tripFuel = o.trip;
-  newFlight(p);
+  const pax = validObj(f.pax, ac.wb.zones.map(z => z.id)) ? f.pax : distributePax(ac, f.paxTotal || 0);
+  const cargo = validObj(f.cargo, ac.wb.holds.map(x => x.id)) ? f.cargo : distributeCargo(ac, f.cargoTotal || 0);
+  return {
+    dow: f.dow ?? null, dowCg: f.dowCg ?? null, paxWt: f.paxWt ?? null,
+    paxZones: pax, paxTotal: Object.values(pax).reduce((a, b) => a + b, 0),
+    cargoHolds: cargo, cargoTotal: Object.values(cargo).reduce((a, b) => a + b, 0),
+    blockFuel: f.block ?? null, taxiFuel: f.taxi ?? store.get('taxiFuel'), tripFuel: f.trip ?? null,
+  };
 }
+
+const sync = bindApp({
+  src: 'loadsheet', store,
+  onAircraft: () => { store.patch({ paxZones: {}, cargoHolds: {}, status: 'PRELIM', lmcs: [], ack: null }, true); },
+  pull: (ch, f) => {
+    const p = {};
+    for (const k of ['flight', 'from', 'to', 'reg', 'date', 'crew']) if (ch.has(k)) p[k] = f[k] || '';
+    const newOfp = ch.has('ofpId') && f.ofpId;
+    const loadCh = LOAD_KEYS.some(k => ch.has(k)) || ch.has('ac');
+    let rebuild = false;
+    if (newOfp || ch.has('ac')) { Object.assign(p, { lmcs: [], ack: null, edition: 1, status: 'PRELIM' }); rebuild = true; }
+    if (loadCh) {
+      if (isFinal() && !newOfp && !ch.has('ac')) {
+        if (f._src !== 'loadsheet') toast(`LOAD CHANGED IN ${SRC_NAMES[f._src] || 'ANOTHER APP'} — FINAL LOADSHEET NOT UPDATED (USE LMC / REVISE)`, 'warn', 4500);
+      } else Object.assign(p, loadPatchFrom(f));
+    }
+    return { patch: p, after: () => { if (rebuild) buildForm(); recompute(); } };
+  },
+  push: st => {
+    const ac = currentAircraft();
+    const base = baseInput();
+    const lmcs = (st.lmcs || []).filter(l => l.delta != null);
+    const ls = computeLoadsheet(ac, base, lmcs);
+    const after = applyLmcs(ac, base, lmcs);
+    const r = ls.after;
+    const empty = !st.paxTotal && !st.cargoTotal && !st.blockFuel;
+    return {
+      flight: st.flight || undefined, from: st.from || undefined, to: st.to || undefined, reg: st.reg || undefined, date: st.date || undefined, crew: st.crew || undefined,
+      ...(empty ? {} : {
+        dow: st.dow ?? undefined, dowCg: st.dowCg ?? undefined, paxWt: st.paxWt ?? undefined,
+        pax: after.pax, paxTotal: Object.values(after.pax).reduce((a, b) => a + b, 0),
+        cargo: after.cargo, cargoTotal: Object.values(after.cargo).reduce((a, b) => a + b, 0),
+        block: after.blockFuel, taxi: after.taxiFuel, trip: after.tripFuel,
+        zfw: r0(r.zfw), zfwCg: r1(r.zfwCg), tow: r0(r.tow), towCg: r1(r.towCg), lw: r0(r.lw), lwCg: r1(r.lwCg),
+      }),
+    };
+  },
+});
 
 mountShell({
-  badge: 'LOADSHEET', title: 'LOADSHEET',
-  actions: [
-    { label: 'SIMBRIEF', onClick: () => importSimbrief(applyOfp) },
-    { label: 'W&B ⇣', title: 'Import load from W&B', onClick: () => importTransfer(applyTransfer) },
-  ],
+  app: 'loadsheet', badge: 'LOADSHEET', title: 'LOADSHEET',
   onAircraft: () => {
     if (isFinal()) toast('AIRCRAFT CHANGED — LOADSHEET RETURNED TO PRELIMINARY', 'warn', 3500);
     store.patch({ paxZones: {}, cargoHolds: {}, status: 'PRELIM', lmcs: [], ack: null });

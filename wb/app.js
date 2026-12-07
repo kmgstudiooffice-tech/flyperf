@@ -1,6 +1,7 @@
 // W&B — weight & balance / loadsheet module.
 import { h, $, settings, Store, Form, toast, registerSW, installHint, copyText, fmtU, unitLabel, openKeypad, toDisplay, fromDisplay, decFor } from '../shared/js/ui.js';
-import { mountShell, currentAircraft, importSimbrief, exportTransfer } from '../shared/js/shell.js';
+import { mountShell, currentAircraft, openSync } from '../shared/js/shell.js';
+import { bindApp, syncCode, r0, r1 } from '../shared/js/flight.js';
 import { computeWB, distributePax, distributeCargo, loadsheetText } from '../shared/js/wb.js';
 import { s as S } from '../shared/js/svg.js';
 import { thsLabel } from '../shared/js/aircraft.js';
@@ -122,7 +123,7 @@ function render(ac, r) {
   if (msgs.length) root.append(h('ul', { class: 'msgs' }, msgs.map(([c, m]) => h('li', { class: c }, m))));
 
   root.append(h('div', { class: 'res-actions' },
-    h('button', { class: 'btn', onclick: () => send(ac, r) }, 'SEND TO PERF / LOADSHEET'),
+    h('button', { class: 'btn', onclick: () => send(ac, r) }, 'COPY SYNC CODE'),
     h('button', { class: 'btn', onclick: () => copyText(loadsheetText(ac, r, { flight: st.flight, from: st.from, to: st.to, date: new Date().toISOString().slice(0, 10) })) }, 'COPY LOADSHEET'),
     h('button', { class: 'btn', onclick: () => window.print() }, 'PRINT'),
   ));
@@ -233,30 +234,51 @@ function loadDiagram(ac, r) {
 
 function send(ac, r) {
   if (!r.ok) toast('WARNING: LOADSHEET HAS LIMIT EXCEEDANCES', 'warn');
-  const st = store.state;
-  exportTransfer({ src: 'W&B', ac: ac.id, tow: Math.round(r.tow), towCg: Math.round(r.towCg * 10) / 10, zfw: Math.round(r.zfw), zfwCg: Math.round(r.zfwCg * 10) / 10, lw: Math.round(r.lw), lwCg: Math.round(r.lwCg * 10) / 10, from: st.from, to: st.to, flight: st.flight,
-    load: { dow: Math.round(r.dow), dowCg: r.dowCg, paxWt: r.paxWt, pax: Object.fromEntries(r.zones.map(z => [z.id, z.pax])), cargo: Object.fromEntries(r.holds.map(x => [x.id, Math.round(x.weight)])), block: r.block, taxi: r.taxi, trip: r.trip } })
-    .then(ok => { if (ok) toast('TO PERF / LDG PERF / LOADSHEET / IN-FLIGHT で「W&B ⇣」を押して取り込み', 'info', 4500); });
+  sync.pushNow();
+  copyText(syncCode()).then(ok => { if (ok) toast('別アプリの ⇅ SYNC →「PASTE SYNC CODE」で取り込み（統合アプリでは自動同期）', 'info', 4500); });
 }
 
-function applyOfp(o) {
-  const ac = currentAircraft();
-  buildForm();
-  const p = { flight: o.flight || '', from: o.origin || '', to: o.dest || '' };
-  if (o.oew) p.dow = o.oew;
-  if (o.paxWt) p.paxWt = o.paxWt;
-  if (o.pax != null) Object.entries(distributePax(ac, o.pax)).forEach(([k, v]) => { p['pax_' + k] = v; });
-  if (o.cargo != null) Object.entries(distributeCargo(ac, o.cargo)).forEach(([k, v]) => { p['cargo_' + k] = v; });
-  if (o.block != null) p.blockFuel = o.block;
-  if (o.taxi != null) p.taxiFuel = o.taxi;
-  if (o.trip != null) p.tripFuel = o.trip;
-  form.patch(p);
-  if (o.zfw && Math.abs(o.zfw - computeWB(ac, inputFor(ac)).zfw) > 300) toast('ZFW DIFFERS FROM OFP — CHECK DOW', 'warn', 4000);
-}
+const validObj = (o, ids) => o && typeof o === 'object' && ids.every(id => id in o) && Object.keys(o).length === ids.length;
+const sync = bindApp({
+  src: 'wb', store,
+  onAircraft: () => { buildForm(); recompute(); },
+  pull: (ch, f) => {
+    const ac = currentAircraft();
+    const p = {};
+    for (const k of ['flight', 'from', 'to']) if (ch.has(k)) p[k] = f[k] || '';
+    if (ch.has('dow')) p.dow = f.dow ?? null;
+    if (ch.has('dowCg')) p.dowCg = f.dowCg ?? null;
+    if (ch.has('paxWt')) p.paxWt = f.paxWt ?? null;
+    if (ch.has('pax') || ch.has('paxTotal') || ch.has('ac')) {
+      const zones = validObj(f.pax, ac.wb.zones.map(z => z.id)) ? f.pax : distributePax(ac, f.paxTotal || 0);
+      for (const z of ac.wb.zones) p['pax_' + z.id] = zones[z.id] || 0;
+    }
+    if (ch.has('cargo') || ch.has('cargoTotal') || ch.has('ac')) {
+      const holds = validObj(f.cargo, ac.wb.holds.map(x => x.id)) ? f.cargo : distributeCargo(ac, f.cargoTotal || 0);
+      for (const x of ac.wb.holds) p['cargo_' + x.id] = holds[x.id] || 0;
+    }
+    if (ch.has('block')) p.blockFuel = f.block ?? null;
+    if (ch.has('taxi') && f.taxi != null) p.taxiFuel = f.taxi;
+    if (ch.has('trip')) p.tripFuel = f.trip ?? null;
+    return { patch: p, after: () => recompute() };
+  },
+  push: st => {
+    const ac = currentAircraft();
+    const r = computeWB(ac, inputFor(ac));
+    const empty = !totalPax() && !totalCargo() && !st.blockFuel;
+    return {
+      flight: st.flight || undefined, from: st.from || undefined, to: st.to || undefined,
+      dow: st.dow ?? undefined, dowCg: st.dowCg ?? undefined, paxWt: st.paxWt ?? undefined,
+      pax: Object.fromEntries(r.zones.map(z => [z.id, z.pax])), paxTotal: r.paxTotal,
+      cargo: Object.fromEntries(r.holds.map(x => [x.id, Math.round(x.weight)])), cargoTotal: Math.round(r.cargoTotal),
+      block: st.blockFuel ?? undefined, taxi: st.taxiFuel ?? undefined, trip: st.tripFuel ?? undefined,
+      ...(empty ? {} : { zfw: r0(r.zfw), zfwCg: r1(r.zfwCg), tow: r0(r.tow), towCg: r1(r.towCg), lw: r0(r.lw), lwCg: r1(r.lwCg) }),
+    };
+  },
+});
 
 mountShell({
-  badge: 'W&B', title: 'WEIGHT & BALANCE',
-  actions: [{ label: 'SIMBRIEF', onClick: () => importSimbrief(applyOfp) }],
+  app: 'wb', badge: 'W&B', title: 'WEIGHT & BALANCE',
   onAircraft: () => { buildForm(); recompute(); },
   onSettings: el => {
     const inp = h('input', { type: 'number', value: settings.get('paxWt'), min: 50, max: 130, inputmode: 'numeric' });
@@ -269,7 +291,7 @@ $('#btn-clear').addEventListener('click', () => {
   if (!confirm('RESET ALL LOAD DATA?')) return;
   store.reset(); buildForm(); recompute();
 });
-$('#btn-compute').addEventListener('click', () => lastRes && send(currentAircraft(), lastRes));
+$('#btn-compute').addEventListener('click', () => { sync.pushNow(); openSync(); });
 settings.on(() => recompute());
 
 buildForm();

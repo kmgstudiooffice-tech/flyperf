@@ -10,6 +10,7 @@ import { pressureAltitude, windComponents } from '../shared/js/atmos.js';
 import { normalize } from '../shared/js/simbrief.js';
 import { computeCruise, computeHolding, computeEngineOut, atm, machToCas, casToMach } from '../shared/js/perf-inflight.js';
 import { computeLoadsheet, loadsheetDoc, applyLmcs } from '../shared/js/loadsheet.js';
+import { ofpToRecord } from '../shared/js/flight.js';
 
 let pass = 0, fail = 0;
 const test = (name, fn) => {
@@ -232,6 +233,17 @@ test('engine out: net below gross below cruise, drift-down reaches net level', (
     assert.ok(r.ceil.gross > 15000 && r.ceil.gross < 32000, `${ac.id} gross ${r.ceil.gross}`);
     assert.ok(r.netProf.dist > 50 && Math.abs(r.netProf.level - r.ceil.net) < 400, `${ac.id} dd ${r.netProf.dist}`);
   }
+});
+
+console.log('sync');
+test('SimBrief OFP maps to the shared flight record', () => {
+  const o = normalize({ params: { request_id: '42', units: 'lbs' }, general: { icao_airline: 'ANA', flight_number: '1', initial_altitude: '39000', gc_distance: '500', avg_wind_comp: '-20', avg_temp_dev: '5' },
+    aircraft: { icaocode: 'A21N' }, origin: { icao_code: 'RJTT', plan_rwy: '34R' }, destination: { icao_code: 'RJCC', plan_rwy: '01L' },
+    weights: { oew: '100000', pax_count: '180', est_tow: '160000' }, fuel: { plan_ramp: '20000' } });
+  const r = ofpToRecord(o);
+  assert.equal(r.ac, 'A20N'); assert.equal(r.flight, 'ANA1'); assert.equal(r.depRwy, '34R'); assert.equal(r.arrRwy, '01L');
+  assert.equal(r.crzFl, 39000); assert.equal(r.dist, 500); assert.equal(r.wind, -20); assert.equal(r.ofpId, '42');
+  assert.equal(r.paxTotal, 180); assert.equal(r.pax, null); assert.ok(Math.abs(r.tow - 72575) < 2); // lbs → kg
 });
 
 console.log('loadsheet');

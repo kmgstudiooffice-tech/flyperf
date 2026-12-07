@@ -49,6 +49,7 @@ export function normalize(j) {
     taxi: kg(n(f.taxi)),
     trip: kg(n(f.enroute_burn)),
     date: j.api_params?.date || '',
+    ofpId: String(j.params?.request_id || j.params?.time_generated || ''),
     crzFl: n(j.general?.initial_altitude),
     costIndex: n(j.general?.costindex),
     airDist: n(j.general?.air_distance),

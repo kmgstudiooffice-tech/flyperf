@@ -1,20 +1,43 @@
 // App shell shared by the separate modules: top bar, settings, imports,
 // cross-app transfer, and the airport/runway + weather panels.
 
-import { h, $, settings, modal, toast, Store, online, copyText, readClipboard, fmtU, esc } from './ui.js';
+import { h, $, settings, modal, toast, Store, online, copyText, readClipboard, fmtU, esc, isStandalone } from './ui.js';
 import { listAircraft, getAircraft } from './aircraft.js';
 import { loadAirports, findAirport, searchAirports, saveUserRunway, deleteUserRunway } from './airports.js';
 import { parseMetar, fetchMetar } from './metar.js';
-import { fetchOfp } from './simbrief.js';
+import { loadSimbrief, autoSimbrief, syncCode, importCode, getFlight, onFlight, SRC_NAMES, clearFlight } from './flight.js';
 import { CONTAMINANTS, rwycc, RWYCC_TEXT, contaminant } from './rwycond.js';
 import { windComponents } from './atmos.js';
 
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 
 export function currentAircraft() { return getAircraft(settings.get('aircraft')); }
 
 // ------------------------------------------------------------ top bar
-export function mountShell({ badge, title, actions = [], onAircraft, onSettings }) {
+export const MODULES = [['takeoff', 'TO PERF'], ['landing', 'LDG PERF'], ['wb', 'W&B'], ['loadsheet', 'LOADSHEET'], ['inflight', 'IN-FLIGHT']];
+
+// All-in-one mode: running in a browser tab, or inside the FlyPerf suite home
+// screen app (portal launched standalone) — modules share storage there.
+export function isSuite() {
+  try { if (sessionStorage.getItem('flyperf.suite') === '1') return true; } catch { /* */ }
+  return !isStandalone();
+}
+
+function openSwitcher(current) {
+  const m = modal({
+    title: 'FLYPERF APPS',
+    body: el => {
+      const grid = h('div', { class: 'switcher' });
+      for (const [id, name] of MODULES) {
+        grid.append(h('a', { class: `sw-item ${id === current ? 'on' : ''}`, href: `../${id}/` }, h('img', { src: `../${id}/icons/icon-192.png`, alt: '' }), h('span', {}, name)));
+      }
+      el.append(grid, h('div', { style: { marginTop: '12px' } }, h('a', { class: 'btn small', href: '../' }, 'HOME')));
+    },
+  });
+  return m;
+}
+
+export function mountShell({ app, badge, title, actions = [], onAircraft, onSettings }) {
   const sel = h('select', { class: 'ac-select', 'aria-label': 'Aircraft' },
     listAircraft().map(a => h('option', { value: a.id }, `${a.name}  (${a.engine})`)));
   sel.value = settings.get('aircraft');
@@ -22,21 +45,83 @@ export function mountShell({ badge, title, actions = [], onAircraft, onSettings 
   settings.on(keys => { if (keys.includes('aircraft')) sel.value = settings.get('aircraft'); });
 
   const bar = $('#topbar');
+  const suite = isSuite();
   bar.append(
+    suite ? h('button', { class: 'icon-btn top apps-btn', 'aria-label': 'Apps', title: 'APPS', onclick: () => openSwitcher(app) }, appsIcon()) : null,
     h('div', { class: 'brand' }, h('span', { class: 'badge' }, badge), h('span', { class: 'title' }, 'FlyPerf')),
     h('div', { class: 'ac-wrap' }, sel),
     h('div', { class: 'spacer' }),
+    h('button', { class: 'btn top', onclick: () => loadSimbrief(), title: 'Load latest SimBrief OFP into all apps' }, 'SIMBRIEF'),
+    h('button', { class: 'btn top', onclick: () => openSync(), title: 'Sync flight data' }, '⇅ SYNC'),
     ...actions.map(a => h('button', { class: `btn top ${a.primary ? 'primary' : ''}`, onclick: a.onClick, title: a.title || a.label }, a.label)),
     h('button', { class: 'icon-btn top', 'aria-label': 'Day / night', title: 'DAY / NIGHT', onclick: () => settings.set('theme', settings.get('theme') === 'night' ? 'day' : 'night') }, themeIcon()),
     h('button', { class: 'icon-btn top', 'aria-label': 'Settings', onclick: () => openSettings(onSettings) }, '⚙'),
   );
   const net = h('span', { class: 'net' });
   online(net);
+  const syncEl = h('button', { class: 'sync-st', onclick: () => openSync() });
+  const drawSync = () => {
+    const f = getFlight();
+    const t = f._t ? new Date(f._t) : null;
+    const id = [f.flight, f.from && f.to ? `${f.from}-${f.to}` : f.from || f.to].filter(Boolean).join(' ');
+    syncEl.textContent = t ? `⇅ ${id || 'FLIGHT'} · ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} ${SRC_NAMES[f._src] || ''}` : '⇅ NO FLIGHT DATA';
+  };
+  drawSync(); onFlight(drawSync);
   $('#statusbar').append(
     h('span', { class: 'sim-only' }, 'FOR FLIGHT SIMULATION USE ONLY — NOT FOR REAL-WORLD OPERATIONS'),
     h('span', { class: 'spacer' }),
-    net, h('span', { class: 'ver' }, `v${VERSION}`),
+    syncEl, net, h('span', { class: 'ver' }, `v${VERSION}`),
   );
+  autoSimbrief();
+}
+
+function appsIcon() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 20 20'); svg.setAttribute('width', '18'); svg.setAttribute('height', '18');
+  svg.innerHTML = [2, 8, 14].flatMap(y => [2, 8, 14].map(x => `<rect x="${x}" y="${y}" width="4" height="4" rx="1" fill="currentColor"/>`)).join('');
+  return svg;
+}
+
+// ------------------------------------------------------------ sync dialog
+export function openSync() {
+  const f = getFlight();
+  const kvr = (k, v) => h('div', {}, h('span', {}, k), h('b', {}, v ?? '—'));
+  const fmtW = v => (v == null ? '—' : fmtU('wt', v));
+  const ta = h('textarea', { rows: 3, placeholder: 'FLYPERF:… (SYNC コードを貼り付け)', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' });
+  const doImport = text => {
+    const n = importCode(text);
+    if (n < 0) { toast('INVALID SYNC CODE', 'err'); return false; }
+    toast(n ? `SYNC CODE IMPORTED (${n} ITEMS)` : 'ALREADY UP TO DATE', n ? 'ok' : 'info');
+    return true;
+  };
+  const m = modal({
+    title: 'FLIGHT DATA SYNC',
+    wide: true,
+    body: el => {
+      el.append(
+        h('div', { class: 'kv sync-kv' },
+          kvr('FLIGHT', f.flight), kvr('ROUTE', f.from || f.to ? `${f.from || '----'} → ${f.to || '----'}` : null), kvr('AIRCRAFT', f.ac),
+          kvr('RWY DEP / ARR', f.depRwy || f.arrRwy ? `${f.depRwy || '--'} / ${f.arrRwy || '--'}` : null),
+          kvr('ZFW', fmtW(f.zfw)), kvr('TOW', fmtW(f.tow)), kvr('LW', fmtW(f.lw)),
+          kvr('PAX / CARGO', f.paxTotal != null ? `${f.paxTotal} / ${fmtW(f.cargoTotal)}` : null),
+          kvr('BLOCK / TRIP', f.block != null ? `${fmtW(f.block)} / ${fmtW(f.trip)}` : null),
+          kvr('CRZ FL', f.crzFl ? 'FL' + Math.round(f.crzFl / 100) : null),
+          kvr('LAST UPDATE', f._t ? `${new Date(f._t).toLocaleTimeString()} ${SRC_NAMES[f._src] || ''}` : null)),
+        h('div', { class: 'sync-btns' },
+          h('button', { class: 'btn primary', onclick: () => { loadSimbrief(); m.close(); } }, 'LOAD SIMBRIEF OFP'),
+          h('button', { class: 'btn', onclick: () => copyText(syncCode()) }, 'COPY SYNC CODE'),
+          h('button', { class: 'btn', onclick: async () => { const c = await readClipboard(); if (c && doImport(c)) m.close(); else if (!c) toast('PASTE THE CODE BELOW', 'info'); } }, 'PASTE SYNC CODE'),
+          h('button', { class: 'btn danger', onclick: () => { if (confirm('START A NEW FLIGHT? (SHARED FLIGHT DATA IS CLEARED)')) { clearFlight('code'); m.close(); } } }, 'NEW FLIGHT')),
+        ta,
+        h('p', { class: 'note' },
+          '入力したフライト情報（便名・空港・滑走路・METAR・重量・旅客/貨物/燃料・巡航高度など）は全アプリで共通化されます。',
+          h('br'), '・統合アプリ「FlyPerf」（ポータルをホーム画面に追加）やブラウザでは自動で同期されます。',
+          h('br'), '・個別にホーム画面へ追加したアプリは iOS の仕様で保存領域が分かれるため、SIMBRIEF で同じ OFP を読み込むか、COPY SYNC CODE → 別アプリで PASTE SYNC CODE で同期してください。'),
+      );
+    },
+    actions: [{ label: 'CLOSE' }, { label: 'IMPORT PASTED CODE', primary: true, onClick: () => (ta.value.trim() ? doImport(ta.value) : (toast('NO CODE', 'warn'), false)) }],
+  });
 }
 
 function themeIcon() {
@@ -45,6 +130,13 @@ function themeIcon() {
   svg.setAttribute('viewBox', '0 0 20 20'); svg.setAttribute('width', '18'); svg.setAttribute('height', '18');
   svg.innerHTML = '<circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"/>';
   return svg;
+}
+
+function autoSeg() {
+  const wrap = h('div', { class: 'seg' });
+  const draw = () => { wrap.innerHTML = ''; [['ON', true], ['OFF', false]].forEach(([l, v]) => wrap.append(h('button', { class: settings.get('simbriefAuto') === v ? 'on' : '', onclick: () => { settings.set('simbriefAuto', v); draw(); } }, l))); };
+  draw();
+  return wrap;
 }
 
 function themeSeg() {
@@ -75,6 +167,7 @@ export function openSettings(extra) {
         h('div', { class: 'set-row' }, h('label', {}, 'ON-SCREEN KEYPAD'), kp),
         h('div', { class: 'set-row' }, h('label', {}, 'DISPLAY'), themeSeg()),
         h('div', { class: 'set-row' }, h('label', {}, 'SIMBRIEF USER'), sb),
+        h('div', { class: 'set-row' }, h('label', {}, 'AUTO LOAD NEW OFP'), autoSeg()),
       );
       if (extra) extra(el);
       el.append(h('p', { class: 'note' },
@@ -82,57 +175,6 @@ export function openSettings(extra) {
         h('br'), '空港・滑走路データ: OurAirports (Public Domain)。'));
     },
     actions: [{ label: 'DONE', primary: true, onClick: () => { settings.set('simbriefUser', sb.value.trim()); } }],
-  });
-}
-
-// ------------------------------------------------------------ SimBrief
-export async function importSimbrief(apply) {
-  const user = settings.get('simbriefUser');
-  if (!user) {
-    toast('SETTINGS で SIMBRIEF USER を設定してください', 'warn', 3500);
-    openSettings();
-    return;
-  }
-  toast('LOADING SIMBRIEF OFP…');
-  try {
-    const ofp = await fetchOfp(user);
-    if (ofp.aircraft && ofp.aircraft !== settings.get('aircraft')) settings.set('aircraft', ofp.aircraft);
-    apply(ofp);
-    toast(`OFP ${ofp.flight || ''} ${ofp.origin}-${ofp.dest} LOADED`, 'ok');
-  } catch (e) {
-    toast(String(e.message || e).toUpperCase(), 'err', 4000);
-  }
-}
-
-// ------------------------------------------------------------ transfer between modules
-// Each installed iPad web app has its own storage, so data moves between
-// modules through the clipboard with a small text code.
-const PREFIX = 'FLYPERF:';
-export function exportTransfer(obj) {
-  return copyText(PREFIX + JSON.stringify({ v: 1, ts: Date.now(), ...obj }));
-}
-export function parseTransfer(text) {
-  if (!text) return null;
-  const i = text.indexOf(PREFIX);
-  if (i < 0) return null;
-  try { return JSON.parse(text.slice(i + PREFIX.length).trim()); } catch { return null; }
-}
-export async function importTransfer(apply) {
-  const clip = await readClipboard();
-  const data = parseTransfer(clip);
-  if (data) { apply(data); toast(`IMPORTED FROM ${data.src || 'CLIPBOARD'}`, 'ok'); return; }
-  // fall back to paste dialog
-  const ta = h('textarea', { rows: 4, placeholder: 'W&B の「SEND」でコピーしたコードを貼り付け (FLYPERF:...)' });
-  modal({
-    title: 'IMPORT FROM W&B',
-    body: el => el.append(h('p', { class: 'note' }, 'W&B モジュールで SEND → ここに貼り付けてください。'), ta),
-    actions: [{ label: 'CANCEL' }, {
-      label: 'IMPORT', primary: true, onClick: () => {
-        const d = parseTransfer(ta.value);
-        if (!d) { toast('INVALID CODE', 'err'); return false; }
-        apply(d); toast('IMPORTED', 'ok');
-      },
-    }],
   });
 }
 

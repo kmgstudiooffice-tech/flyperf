@@ -1,6 +1,7 @@
 // TO PERF — takeoff performance module.
 import { h, $, settings, Store, Form, toast, registerSW, installHint, copyText, fmt, fmtU, unitLabel } from '../shared/js/ui.js';
-import { mountShell, currentAircraft, airportPanel, weatherPanel, wxDefaults, importSimbrief, importTransfer, selectAirport, applyMetar } from '../shared/js/shell.js';
+import { mountShell, currentAircraft, airportPanel, weatherPanel, wxDefaults, selectAirport, applyMetar } from '../shared/js/shell.js';
+import { bindApp, r0, r1 } from '../shared/js/flight.js';
 import { computeTakeoff } from '../shared/js/perf-takeoff.js';
 import { makeCond } from '../shared/js/rwycond.js';
 import { loadAirports } from '../shared/js/airports.js';
@@ -49,33 +50,31 @@ function fixOptions() {
 fixOptions();
 
 mountShell({
-  badge: 'TAKEOFF', title: 'TAKEOFF PERFORMANCE',
-  actions: [
-    { label: 'SIMBRIEF', onClick: () => importSimbrief(applyOfp) },
-    { label: 'W&B ⇣', title: 'Import TOW/CG from W&B', onClick: () => importTransfer(applyTransfer) },
-  ],
+  app: 'takeoff', badge: 'TAKEOFF', title: 'TAKEOFF PERFORMANCE',
   onAircraft: () => { fixOptions(); form.refresh(); form.changed(['aircraft']); },
 });
 
-function applyOfp(o) {
-  fixOptions();
-  const p = {};
-  if (o.tow) p.tow = o.tow;
-  form.patch(p);
-  if (o.origin) {
-    form.set('icao', o.origin);
-    selectAirport(form, 'to', o.origin, o.originRwy).then(() => { if (o.origMetar) { form.set('metar', o.origMetar); applyMetar(form, o.origMetar); } });
-  }
-}
 
-function applyTransfer(d) {
-  if (d.ac && d.ac !== settings.get('aircraft')) { settings.set('aircraft', d.ac); fixOptions(); }
-  const p = {};
-  if (d.tow) p.tow = d.tow;
-  if (d.towCg != null) p.cg = Math.round(d.towCg * 10) / 10;
-  form.patch(p);
-  if (d.from && d.from !== store.get('icao')) { form.set('icao', d.from); selectAirport(form, 'to', d.from); }
-}
+
+bindApp({
+  src: 'takeoff', store, watch: ['icao', 'rwy', 'tow', 'cg', 'metar'],
+  onAircraft: () => { fixOptions(); form.refresh(); },
+  pull: (ch, f) => {
+    const patch = {};
+    if (ch.has('tow') && f.tow != null) patch.tow = Math.round(f.tow);
+    if (ch.has('towCg')) patch.cg = f.towCg ?? null;
+    const apNew = ch.has('from') && f.from && f.from !== store.get('icao');
+    const rwyNew = ch.has('depRwy') && f.depRwy && f.depRwy !== store.get('rwy');
+    const wxNew = ch.has('depMetar') && f.depMetar && f.depMetar !== store.get('metar');
+    const after = () => {
+      const wx = () => { if (wxNew) { form.set('metar', f.depMetar); applyMetar(form, f.depMetar); } };
+      if (apNew || rwyNew) { const icao = f.from || store.get('icao'); form.set('icao', icao, true); selectAirport(form, 'to', icao, f.depRwy || undefined).then(wx); } else wx();
+      if (last) resultsEl.querySelector('.res')?.classList.add('stale');
+    };
+    return { patch, after, applied: apNew || rwyNew || wxNew };
+  },
+  push: st => ({ from: st.icao || undefined, depRwy: st.rwy && st.rwy !== 'CUSTOM' ? st.rwy : undefined, tow: r0(st.tow), towCg: r1(st.cg), depMetar: st.metar || undefined }),
+});
 
 $('#btn-clear').addEventListener('click', () => {
   if (!confirm('CLEAR ALL TAKEOFF INPUTS?')) return;

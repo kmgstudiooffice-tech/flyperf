@@ -1,6 +1,7 @@
 // IN-FLIGHT — cruise (optimum / max altitude, LRC), holding and engine-out drift-down.
 import { h, $, settings, Store, Form, toast, registerSW, installHint, copyText, fmtU, unitLabel } from '../shared/js/ui.js';
-import { mountShell, currentAircraft, importSimbrief, importTransfer } from '../shared/js/shell.js';
+import { mountShell, currentAircraft } from '../shared/js/shell.js';
+import { bindApp, r0 } from '../shared/js/flight.js';
 import { computeCruise, computeHolding, computeEngineOut, fmtFl, fmtTime } from '../shared/js/perf-inflight.js';
 import { isBoeing } from '../shared/js/aircraft.js';
 import { s as S } from '../shared/js/svg.js';
@@ -51,30 +52,25 @@ const form = new Form($('#form'), store, schema, { onChange: () => { if (last) c
 let last = null;
 
 mountShell({
-  badge: 'IN-FLIGHT', title: 'IN-FLIGHT PERFORMANCE',
-  actions: [
-    { label: 'SIMBRIEF', onClick: () => importSimbrief(applyOfp) },
-    { label: 'W&B ⇣', title: 'Import weight from W&B / LOADSHEET', onClick: () => importTransfer(applyTransfer) },
-  ],
+  app: 'inflight', badge: 'IN-FLIGHT', title: 'IN-FLIGHT PERFORMANCE',
   onAircraft: () => { form.refresh(); if (last) compute(true); },
 });
 
-function applyOfp(o) {
-  const p = {};
-  if (o.tow) p.gw = o.tow;
-  if (o.crzFl) p.fl = Math.round(o.crzFl / 100);
-  if (o.avgWind != null) p.wind = Math.round(o.avgWind);
-  if (o.isaDev != null) p.isaDev = Math.round(o.isaDev);
-  if (o.airDist || o.gcDist) p.dist = Math.round(o.gcDist || o.airDist);
-  form.patch(p);
-  compute();
-}
 
-function applyTransfer(d) {
-  if (d.ac && d.ac !== settings.get('aircraft')) settings.set('aircraft', d.ac);
-  if (d.tow) form.patch({ gw: d.tow });
-  compute();
-}
+bindApp({
+  src: 'inflight', store, watch: ['fl', 'wind', 'dist', 'isaDev'],
+  onAircraft: () => form.refresh(),
+  pull: (ch, f) => {
+    const p = {};
+    if (ch.has('tow') && f.tow != null) p.gw = Math.round(f.tow);
+    if (ch.has('crzFl') && f.crzFl) p.fl = Math.round(f.crzFl / 100);
+    if (ch.has('wind') && f.wind != null) p.wind = Math.round(f.wind);
+    if (ch.has('dist') && f.dist != null) p.dist = Math.round(f.dist);
+    if (ch.has('isaDev') && f.isaDev != null) p.isaDev = Math.round(f.isaDev);
+    return { patch: p, after: () => { if (last) compute(true); } };
+  },
+  push: st => ({ crzFl: st.fl ? st.fl * 100 : undefined, wind: r0(st.wind), dist: r0(st.dist), isaDev: r0(st.isaDev) }),
+});
 
 $('#btn-clear').addEventListener('click', () => {
   if (!confirm('CLEAR ALL IN-FLIGHT INPUTS?')) return;

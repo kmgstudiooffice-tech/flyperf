@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1d3149">
   <meta name="apple-mobile-web-app-title" content="FlyPerf">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./manifest.webmanifest">
   <title>FlyPerf — Flight Simulator EFB Performance Suite</title>
   <link rel="apple-touch-icon" href="./shared/icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="./shared/icons/icon-192.png">
@@ -31,6 +35,9 @@
     section.howto h3 { margin: 0 0 10px; padding: 9px 18px; background: var(--panel2); border-bottom: 1px solid var(--line); color: var(--muted); letter-spacing: .08em; font-size: 12px; }
     section.howto h3 + * { margin-top: 0; }
     section.howto ol, section.howto ul { line-height: 1.9; font-size: 14px; padding: 0 22px 0 38px; margin: 0 0 12px; }
+    .suite { margin: 0 0 16px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 6px; padding: 12px 16px; font-size: 14px; line-height: 1.7; }
+    .suite b { color: var(--accent); }
+    .suite.on { border-left-color: var(--ok); }
     .disc { margin-top: 18px; color: var(--muted); font-size: 12px; line-height: 1.7; border-left: 3px solid var(--warn); background: var(--warn-bg); padding: 10px 14px; }
     code { background: var(--panel2); padding: 1px 6px; border-radius: 3px; font-family: var(--mono); }
   </style>
@@ -40,6 +47,10 @@
   <div class="wrap">
     <p class="lead">フライトシミュレーター向け EFB パフォーマンス計算スイート。<br>
       テイクオフ・ランディング・ウェイト＆バランス・ロードシート・インフライトをそれぞれ独立したアプリとして、iPad のホーム画面に追加して使えます（オフライン動作）。</p>
+
+    <div class="suite" id="suite">
+      <b>おすすめ：統合アプリ「FlyPerf」</b> — このページを Safari でホーム画面に追加すると、5 つのアプリを 1 つのアイコンで使え、入力したフライトデータが<b>全アプリで自動同期</b>されます（画面左上の ▦ ボタンでアプリを切り替え）。
+    </div>
 
     <div class="apps">
       <a class="app" href="./takeoff/">
@@ -101,10 +112,15 @@
         <li>共有ボタン <b>⎋</b> →「<b>ホーム画面に追加</b>」</li>
         <li>5 つのアプリそれぞれで同じ操作を行うと、個別のアイコンとして使えます</li>
       </ol>
+      <h3>データの同期</h3>
+      <ul>
+        <li>便名・空港・滑走路・METAR・重量・旅客 / 貨物 / 燃料・巡航高度などは全アプリ共通の「フライトデータ」として同期されます。ステータスバーの <b>⇅</b> 表示またはトップバーの <b>⇅ SYNC</b> で内容を確認できます。</li>
+        <li><b>統合アプリ / ブラウザ</b>：自動で同期されます。</li>
+        <li><b>個別アプリ</b>：iOS ではホーム画面アプリごとに保存領域が分かれるため、<b>SIMBRIEF</b>（各アプリで同じ OFP を読み込み。設定の AUTO LOAD NEW OFP で起動時に自動取得）か、⇅ SYNC の <b>COPY SYNC CODE → PASTE SYNC CODE</b> で同期します。</li>
+      </ul>
       <h3>使い方のヒント</h3>
       <ul>
-        <li><b>SIMBRIEF</b>: 各アプリの ⚙ 設定で SimBrief のユーザー名（または Pilot ID）を入力すると、最新の OFP から空港・滑走路・重量・METAR を取り込めます。</li>
-        <li><b>W&amp;B → PERF 連携</b>: ホーム画面アプリはそれぞれ保存領域が分かれるため、W&amp;B の「SEND TO PERF」でクリップボードにコードをコピーし、TO PERF / LDG PERF の「W&amp;B ⇣」で取り込みます。LOADSHEET・IN-FLIGHT も同じ方法で取り込めます。</li>
+        <li><b>SIMBRIEF</b>: ⚙ 設定で SimBrief のユーザー名（または Pilot ID）を入力し、トップバーの SIMBRIEF を押すと、最新の OFP（機種・便名・空港・計画滑走路・METAR・重量・旅客/貨物・燃料・巡航高度・距離・平均風・ISA 偏差）が全アプリに反映されます。</li>
         <li><b>METAR</b>: FETCH でオンライン取得（失敗時は貼り付けて DECODE）。風・気温・QNH が自動入力されます。</li>
         <li><b>★ SAVE RWY</b>: インターセクション離陸やデータベースにない滑走路をユーザー滑走路として保存できます。</li>
         <li>機種: A320neo / A330-300 / A350-1041 / B777-300ER / B787-9（近似モデル）</li>
@@ -115,5 +131,17 @@
     <p class="disc">⚠ FOR FLIGHT SIMULATION USE ONLY. 本アプリはフライトシミュレーター専用です。計算は公開情報をもとにした簡易物理モデルによる近似値であり、メーカーの認定データではありません。実機の運航には絶対に使用しないでください。<br>
       空港・滑走路データ: OurAirports (Public Domain)。Airbus / Boeing は各社の商標で、本アプリは各社とは無関係です。</p>
   </div>
+<script>
+  (function () {
+    var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    if (standalone || /[?&]suite=1/.test(location.search)) {
+      try { sessionStorage.setItem('flyperf.suite', '1'); } catch (e) {}
+      var el = document.getElementById('suite');
+      el.className = 'suite on';
+      el.innerHTML = '<b>統合アプリ FlyPerf</b> — 5 つのアプリのフライトデータは自動で同期されます。各アプリ左上の ▦ ボタンで切り替えられます。';
+    }
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
+  })();
+</script>
 </body>
 </html>
